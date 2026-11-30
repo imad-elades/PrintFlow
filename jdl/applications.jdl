@@ -1,0 +1,28 @@
+application { config { baseName gateway, applicationType gateway, serverPort 8080, packageName com.printflow.gateway, authenticationType oauth2, buildTool maven } }
+application { config { baseName customer, applicationType microservice, serverPort 8081, packageName com.printflow.customer, authenticationType oauth2, prodDatabaseType postgresql, buildTool maven } entities Customer, Contact, Address }
+application { config { baseName catalog, applicationType microservice, serverPort 8082, packageName com.printflow.catalog, authenticationType oauth2, prodDatabaseType postgresql, buildTool maven } entities Product, ProductVariant, Artwork, ArtworkVersion }
+application { config { baseName order, applicationType microservice, serverPort 8083, packageName com.printflow.order, authenticationType oauth2, prodDatabaseType postgresql, buildTool maven } entities Quote, SalesOrder, OrderItem }
+application { config { baseName production, applicationType microservice, serverPort 8084, packageName com.printflow.production, authenticationType oauth2, prodDatabaseType postgresql, buildTool maven } entities ProductionOrder, ProductionOperation, Workstation }
+application { config { baseName inventory, applicationType microservice, serverPort 8085, packageName com.printflow.inventory, authenticationType oauth2, prodDatabaseType postgresql, buildTool maven } entities Material, StockMovement, StockReservation }
+application { config { baseName iotquality, applicationType microservice, serverPort 8086, packageName com.printflow.iotquality, authenticationType oauth2, prodDatabaseType postgresql, buildTool maven } entities Machine, TelemetryRecord, QualityInspection, MaintenanceOrder }
+entity Customer { customerCode String required, displayName String required, email String, phone String, ice String }
+entity Contact { name String, email String, phone String }
+entity Address { street String, city String, country String }
+entity Product { reference String required, name String required, basePrice BigDecimal required }
+entity ProductVariant { sku String required, size String, color String, extraPrice BigDecimal }
+entity Artwork { name String }
+entity ArtworkVersion { versionNumber Integer, fileUrl String, status String }
+entity Quote { status String, totalAmount BigDecimal, validUntil LocalDate }
+entity SalesOrder { orderNumber String, status String, totalAmount BigDecimal, requiredDate LocalDate }
+entity OrderItem { quantity Integer, unitPrice BigDecimal, lineTotal BigDecimal }
+entity ProductionOrder { reference String, status String, plannedQuantity Integer, goodQuantity Integer, rejectedQuantity Integer }
+entity ProductionOperation { sequence Integer, name String, status String, assignedTo String }
+entity Workstation { code String, name String }
+entity Material { sku String, name String, unit String, minThreshold BigDecimal }
+entity StockMovement { type String, quantity BigDecimal, reason String }
+entity StockReservation { quantity BigDecimal, status String }
+entity Machine { code String, name String, status String }
+entity TelemetryRecord { temperature Double, counter Long, speed Double }
+entity QualityInspection { inspectedQuantity Integer, defectQuantity Integer, result String }
+entity MaintenanceOrder { title String, priority String, status String }
+deployment { deploymentType docker-compose, appsFolders [gateway, customer, catalog, order, production, inventory, iotquality], dockerRepositoryName "printflow" }

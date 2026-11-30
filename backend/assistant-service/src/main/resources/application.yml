@@ -1,0 +1,46 @@
+server:
+  port: ${SERVER_PORT:8088}
+
+spring:
+  application:
+    name: assistant-service
+  datasource:
+    url: ${ASSISTANT_DB_URL:jdbc:postgresql://localhost:5432/printflow_assistant}
+    username: ${ASSISTANT_DB_USER:printflow_assistant}
+    password: ${ASSISTANT_DB_PASSWORD:}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  flyway:
+    enabled: true
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${KEYCLOAK_ISSUER_URI:http://localhost:9080/realms/PRINTFLOW}
+          jwk-set-uri: ${KEYCLOAK_JWK_SET_URI:http://localhost:9080/realms/PRINTFLOW/protocol/openid-connect/certs}
+          audiences: ${KEYCLOAK_AUDIENCE:printflow-api}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+
+assistant:
+  secret-key: ${ASSISTANT_SECRET_KEY:}
+  allow-insecure-key: ${ASSISTANT_ALLOW_INSECURE_KEY:false}
+  allow-local-models: ${ASSISTANT_ALLOW_LOCAL_MODELS:false}
+  rate-limit-per-minute: ${ASSISTANT_RATE_LIMIT:20}
+
+printflow:
+  services:
+    order: ${ORDER_SERVICE_URL:http://localhost:8083}
+    production: ${PRODUCTION_SERVICE_URL:http://localhost:8084}
+    inventory: ${INVENTORY_SERVICE_URL:http://localhost:8085}
+    iot: ${IOT_QUALITY_SERVICE_URL:http://localhost:8086}

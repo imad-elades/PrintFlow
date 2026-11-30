@@ -1,0 +1,166 @@
+server:
+  port: ${SERVER_PORT:8080}
+  shutdown: graceful
+
+spring:
+  lifecycle:
+    timeout-per-shutdown-phase: 20s
+  application:
+    name: gateway
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${KEYCLOAK_ISSUER_URI:http://localhost:9080/realms/PRINTFLOW}
+          jwk-set-uri: ${KEYCLOAK_JWK_SET_URI:http://localhost:9080/realms/PRINTFLOW/protocol/openid-connect/certs}
+          audiences: ${KEYCLOAK_AUDIENCE:printflow-api}
+  cloud:
+    gateway:
+      httpclient:
+        connect-timeout: 2000
+        response-timeout: 20s
+      default-filters:
+        - DedupeResponseHeader=Access-Control-Allow-Origin Access-Control-Allow-Credentials, RETAIN_FIRST
+        - SecureHeaders
+        - name: Retry
+          args:
+            retries: 2
+            methods: GET
+            statuses: BAD_GATEWAY, SERVICE_UNAVAILABLE, GATEWAY_TIMEOUT
+            backoff: {firstBackoff: 100ms, maxBackoff: 1s, factor: 2}
+      routes:
+        - id: customer-service
+          uri: ${CUSTOMER_SERVICE_URL:http://localhost:8081}
+          predicates:
+            - Path=/api/customers/**,/api/customers,/api/addresses/**,/api/addresses,/api/contacts/**,/api/contacts
+          filters:
+            - name: CircuitBreaker
+              args:
+                name: customer-service
+        - id: catalog-service
+          uri: ${CATALOG_SERVICE_URL:http://localhost:8082}
+          predicates:
+            - Path=/api/products/**,/api/products,/api/product-variants/**,/api/product-variants,/api/artworks/**,/api/artworks,/api/artwork-versions/**,/api/artwork-versions
+          filters:
+            - name: CircuitBreaker
+              args:
+                name: catalog-service
+        - id: order-service
+          uri: ${ORDER_SERVICE_URL:http://localhost:8083}
+          predicates:
+            - Path=/api/quotes/**,/api/quotes,/api/orders/**,/api/orders
+          filters:
+            - name: CircuitBreaker
+              args:
+                name: order-service
+        - id: production-service
+          uri: ${PRODUCTION_SERVICE_URL:http://localhost:8084}
+          predicates:
+            - Path=/api/production-orders/**,/api/production-orders,/api/production-operations/**,/api/production-operations,/api/workstations/**,/api/workstations,/api/incidents/**,/api/incidents
+          filters:
+            - name: CircuitBreaker
+              args:
+                name: production-service
+        - id: inventory-service
+          uri: ${INVENTORY_SERVICE_URL:http://localhost:8085}
+          predicates:
+            - Path=/api/materials/**,/api/materials,/api/stocks/**,/api/stocks,/api/stock-movements/**,/api/stock-movements,/api/reservations/**,/api/reservations,/api/stock-alerts
+          filters:
+            - name: CircuitBreaker
+              args:
+                name: inventory-service
+        - id: iot-quality-service
+          uri: ${IOT_QUALITY_SERVICE_URL:http://localhost:8086}
+          predicates:
+            - Path=/api/machines/**,/api/machines,/api/telemetry/**,/api/telemetry,/api/machine-events/**,/api/machine-events,/api/quality-inspections/**,/api/quality-inspections,/api/quality/**,/api/defects/**,/api/defects,/api/maintenance-orders/**,/api/maintenance-orders
+          filters:
+            - name: CircuitBreaker
+              args:
+                name: iot-quality-service
+        - id: assistant-service
+          uri: ${ASSISTANT_SERVICE_URL:http://localhost:8088}
+          predicates:
+            - Path=/api/assistant/**,/api/assistant
+          filters:
+            - name: CircuitBreaker
+              args:
+                name: assistant-service
+          metadata:
+            response-timeout: 70000
+            connect-timeout: 2000
+        # OpenAPI contracts of each service, reachable through the single entry point
+        - id: docs-assistant
+          uri: ${ASSISTANT_SERVICE_URL:http://localhost:8088}
+          predicates:
+            - Path=/docs/assistant/**
+          filters:
+            - RewritePath=/docs/assistant/(?<p>.*), /$\{p}
+        - id: docs-customer
+          uri: ${CUSTOMER_SERVICE_URL:http://localhost:8081}
+          predicates:
+            - Path=/docs/customer/**
+          filters:
+            - RewritePath=/docs/customer/(?<p>.*), /$\{p}
+        - id: docs-catalog
+          uri: ${CATALOG_SERVICE_URL:http://localhost:8082}
+          predicates:
+            - Path=/docs/catalog/**
+          filters:
+            - RewritePath=/docs/catalog/(?<p>.*), /$\{p}
+        - id: docs-order
+          uri: ${ORDER_SERVICE_URL:http://localhost:8083}
+          predicates:
+            - Path=/docs/order/**
+          filters:
+            - RewritePath=/docs/order/(?<p>.*), /$\{p}
+        - id: docs-production
+          uri: ${PRODUCTION_SERVICE_URL:http://localhost:8084}
+          predicates:
+            - Path=/docs/production/**
+          filters:
+            - RewritePath=/docs/production/(?<p>.*), /$\{p}
+        - id: docs-inventory
+          uri: ${INVENTORY_SERVICE_URL:http://localhost:8085}
+          predicates:
+            - Path=/docs/inventory/**
+          filters:
+            - RewritePath=/docs/inventory/(?<p>.*), /$\{p}
+        - id: docs-iot-quality
+          uri: ${IOT_QUALITY_SERVICE_URL:http://localhost:8086}
+          predicates:
+            - Path=/docs/iot-quality/**
+          filters:
+            - RewritePath=/docs/iot-quality/(?<p>.*), /$\{p}
+
+resilience4j:
+  circuitbreaker:
+    configs:
+      default:
+        slidingWindowSize: 20
+        minimumNumberOfCalls: 8
+        failureRateThreshold: 50
+        waitDurationInOpenState: 10s
+        permittedNumberOfCallsInHalfOpenState: 3
+  timelimiter:
+    configs:
+      default:
+        timeoutDuration: 20s
+    instances:
+      assistant-service:
+        timeoutDuration: 70s
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus,metrics
+  endpoint:
+    health:
+      probes:
+        enabled: true
+
+printflow:
+  rate-limit:
+    requests-per-minute: ${RATE_LIMIT_RPM:600}
+  cors:
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:4200,http://localhost:8080,http://localhost:8081}

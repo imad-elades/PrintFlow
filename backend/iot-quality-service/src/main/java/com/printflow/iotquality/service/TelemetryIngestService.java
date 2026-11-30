@@ -1,0 +1,89 @@
+package com.printflow.iotquality.service;
+
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.printflow.iotquality.domain.*;
+import com.printflow.iotquality.repository.*;
+import java.time.Instant;
+import java.util.Optional;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * Parses and persists machine telemetry (MQTT topic printflow/machines/{machineCode}/telemetry).
+ * RG10: every record is timestamped and attached to a known machine; unknown machines are dropped and logged.
+ */
+@Service
+public class TelemetryIngestService {
+    private static final Logger log = LoggerFactory.getLogger(TelemetryIngestService.class);
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record Payload(String machineCode, Instant timestamp, MachineStatus status, Double temperature, Long counter, Double speed, Double cycleTimeSeconds) {}
+
+    @org.springframework.beans.factory.annotation.Value("${printflow.iot.max-temperature:85}")
+    private double maxTemperature;
+
+    private final ObjectMapper mapper;
+    private final MachineRepository machines;
+    private final TelemetryRepository telemetry;
+    private final MachineEventRepository events;
+
+    public TelemetryIngestService(ObjectMapper mapper, MachineRepository machines, TelemetryRepository telemetry, MachineEventRepository events) {
+        this.mapper = mapper; this.machines = machines; this.telemetry = telemetry; this.events = events;
+    }
+
+    static String codeFromTopic(String topic) {
+        String[] p = topic.split("/");
+        return p.length >= 4 && p[0].equals("printflow") && p[1].equals("machines") ? p[2] : null;
+    }
+
+    /** Returns true when the message was stored. Never throws: a bad message must not kill the MQTT consumer. */
+    public boolean ingest(String topic, String payload) {
+        try {
+            Payload p = mapper.readValue(payload, Payload.class);
+            String code = codeFromTopic(topic) != null ? codeFromTopic(topic) : p.machineCode();
+            if (code == null || p.status() == null) { log.warn("Telemetry rejected (missing machine or status) on {}", topic); return false; }
+            return store(code, p);
+        } catch (Exception e) {
+            log.warn("Telemetry rejected on {}: {}", topic, e.getMessage());
+            return false;
+        }
+    }
+
+    @Transactional
+    public boolean store(String code, Payload p) {
+        Optional<Machine> om = machines.findByCode(code);
+        if (om.isEmpty()) { log.warn("Telemetry for unknown machine {} ignored (RG10)", code); return false; }
+        Machine m = om.get();
+        Instant at = p.timestamp() != null ? p.timestamp() : Instant.now();
+        Telemetry t = new Telemetry();
+        t.setMachineId(m.getId()); t.setRecordedAt(at); t.setStatus(p.status()); t.setTemperature(p.temperature());
+        t.setCounter(p.counter()); t.setSpeed(p.speed()); t.setCycleTimeSeconds(p.cycleTimeSeconds());
+        telemetry.save(t);
+        if (m.getStatus() != p.status()) {
+            event(m, at, EventType.STATUS_CHANGE, p.status() == MachineStatus.ERROR ? EventSeverity.CRITICAL : EventSeverity.INFO,
+                "Status " + m.getStatus() + " -> " + p.status());
+            if (p.status() == MachineStatus.ERROR) event(m, at, EventType.ALARM, EventSeverity.CRITICAL, "Machine " + code + " in ERROR");
+            m.setStatus(p.status());
+        }
+        boolean wasOffline = events.findFirstByMachineIdAndTypeOrderByOccurredAtDesc(m.getId(), EventType.OFFLINE)
+            .map(o -> m.getLastSeenAt() == null || !o.getOccurredAt().isBefore(m.getLastSeenAt())).orElse(false);
+        if (wasOffline) event(m, at, EventType.BACK_ONLINE, EventSeverity.INFO, "Machine " + code + " is back online");
+        if (p.temperature() != null && p.temperature() > maxTemperature) {
+            boolean recent = events.findFirstByMachineIdAndTypeOrderByOccurredAtDesc(m.getId(), EventType.OVERHEAT)
+                .map(o -> o.getOccurredAt().isAfter(Instant.now().minusSeconds(300))).orElse(false);
+            if (!recent) event(m, at, EventType.OVERHEAT, EventSeverity.CRITICAL, "Temperature " + p.temperature() + " above threshold " + maxTemperature);
+        }
+        m.setLastSeenAt(at);
+        machines.save(m);
+        return true;
+    }
+
+    private void event(Machine m, Instant at, EventType type, EventSeverity sev, String msg) {
+        MachineEvent e = new MachineEvent();
+        e.setMachineId(m.getId()); e.setOccurredAt(at); e.setType(type); e.setSeverity(sev); e.setMessage(msg);
+        events.save(e);
+    }
+}

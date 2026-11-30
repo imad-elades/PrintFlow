@@ -1,0 +1,723 @@
+[
+ {
+  "rule": "RG01",
+  "check": "order without lines rejected",
+  "ok": true,
+  "got": "400",
+  "want": "(400, 422)"
+ },
+ {
+  "rule": "RG01",
+  "check": "order without customer rejected",
+  "ok": true,
+  "got": "400",
+  "want": "(400, 422)"
+ },
+ {
+  "rule": "RG01",
+  "check": "quantity 0 rejected",
+  "ok": true,
+  "got": "400",
+  "want": "(400, 422)"
+ },
+ {
+  "rule": "RG01",
+  "check": "negative quantity rejected",
+  "ok": true,
+  "got": "400",
+  "want": "(400, 422)"
+ },
+ {
+  "rule": "RG01",
+  "check": "unknown customer rejected",
+  "ok": true,
+  "got": "404",
+  "want": "(400, 404, 409, 422)"
+ },
+ {
+  "rule": "RG01",
+  "check": "unknown variant rejected",
+  "ok": true,
+  "got": "404",
+  "want": "(400, 404, 409, 422)"
+ },
+ {
+  "rule": "RG01",
+  "check": "valid draft order created",
+  "ok": true,
+  "got": "201",
+  "want": "(200, 201)"
+ },
+ {
+  "rule": "RG01",
+  "check": "new order starts as DRAFT",
+  "ok": true,
+  "got": "DRAFT",
+  "want": "DRAFT"
+ },
+ {
+  "rule": "RG01",
+  "check": "total = 5 x catalogue price 45 = 225",
+  "ok": true,
+  "got": "225.0",
+  "want": "225.0"
+ },
+ {
+  "rule": "RG02",
+  "check": "pending artwork blocks confirm",
+  "ok": true,
+  "got": "409",
+  "want": "409"
+ },
+ {
+  "rule": "RG02",
+  "check": "rejected artwork blocks confirm",
+  "ok": true,
+  "got": "409",
+  "want": "409"
+ },
+ {
+  "rule": "RG02",
+  "check": "blocked order stays DRAFT",
+  "ok": true,
+  "got": "DRAFT",
+  "want": "DRAFT"
+ },
+ {
+  "rule": "RG02",
+  "check": "approved artwork allows confirm",
+  "ok": true,
+  "got": "200",
+  "want": "200"
+ },
+ {
+  "rule": "RG02",
+  "check": "order is CONFIRMED",
+  "ok": true,
+  "got": "CONFIRMED",
+  "want": "CONFIRMED"
+ },
+ {
+  "rule": "RG02",
+  "check": "second confirm: idempotent 200 or refused 409",
+  "ok": true,
+  "got": "409",
+  "want": "(200, 409)"
+ },
+ {
+  "rule": "RG03",
+  "check": "order carries productionOrderId",
+  "ok": true,
+  "got": "True",
+  "want": "True"
+ },
+ {
+  "rule": "RG03",
+  "check": "production order holds orderId as plain id",
+  "ok": true,
+  "got": "761f5f1a-92b2-4a27-93e0-cf43ca0f0c35",
+  "want": "761f5f1a-92b2-4a27-93e0-cf43ca0f0c35"
+ },
+ {
+  "rule": "RG03",
+  "check": "exactly one production order for that order",
+  "ok": true,
+  "got": "1",
+  "want": "1"
+ },
+ {
+  "rule": "RG04",
+  "check": "release with insufficient stock refused",
+  "ok": true,
+  "got": "409",
+  "want": "(409, 400)"
+ },
+ {
+  "rule": "RG04",
+  "check": "release with enough stock succeeds",
+  "ok": true,
+  "got": "200",
+  "want": "200"
+ },
+ {
+  "rule": "RG04",
+  "check": "reservation traced (RESERVED, 20)",
+  "ok": true,
+  "got": "('RESERVED', 20.0)",
+  "want": "('RESERVED', 20.0)"
+ },
+ {
+  "rule": "RG04",
+  "check": "available = onHand - reserved = 30",
+  "ok": true,
+  "got": "30.0",
+  "want": "30.0"
+ },
+ {
+  "rule": "RG04",
+  "check": "second release idempotent or refused",
+  "ok": true,
+  "got": "409",
+  "want": "(200, 409)"
+ },
+ {
+  "rule": "RG04",
+  "check": "reserved still 20 after repeated release",
+  "ok": true,
+  "got": "20.0",
+  "want": "20.0"
+ },
+ {
+  "rule": "RG04",
+  "check": "issue larger than available refused",
+  "ok": true,
+  "got": "409",
+  "want": "(400, 409, 422)"
+ },
+ {
+  "rule": "RG04",
+  "check": "onHand unchanged by refused issue",
+  "ok": true,
+  "got": "50.0",
+  "want": "50.0"
+ },
+ {
+  "rule": "RG05",
+  "check": "receipt recorded",
+  "ok": true,
+  "got": "201",
+  "want": "(200, 201)"
+ },
+ {
+  "rule": "RG05",
+  "check": "movement cannot be edited (PUT)",
+  "ok": true,
+  "got": "404",
+  "want": "(404, 405)"
+ },
+ {
+  "rule": "RG05",
+  "check": "movement cannot be deleted",
+  "ok": true,
+  "got": "404",
+  "want": "(404, 405)"
+ },
+ {
+  "rule": "RG05",
+  "check": "quantity 0 refused",
+  "ok": true,
+  "got": "400",
+  "want": "(400, 422)"
+ },
+ {
+  "rule": "RG05",
+  "check": "adjustment accepted",
+  "ok": true,
+  "got": "201",
+  "want": "(200, 201)"
+ },
+ {
+  "rule": "RG05",
+  "check": "adjustment -2 changes onHand by -2",
+  "ok": true,
+  "got": "-2.0",
+  "want": "-2.0"
+ },
+ {
+  "rule": "RG05",
+  "check": "history keeps every movement with author",
+  "ok": true,
+  "got": "(True, True)",
+  "want": "(True, True)"
+ },
+ {
+  "rule": "RG06",
+  "check": "start production",
+  "ok": true,
+  "got": "200",
+  "want": "200"
+ },
+ {
+  "rule": "RG06",
+  "check": "operations generated",
+  "ok": true,
+  "got": "True",
+  "want": "True"
+ },
+ {
+  "rule": "RG09",
+  "check": "assignment by production manager",
+  "ok": true,
+  "got": "200",
+  "want": "200"
+ },
+ {
+  "rule": "RG09",
+  "check": "other operator cannot start",
+  "ok": true,
+  "got": "403",
+  "want": "403"
+ },
+ {
+  "rule": "RG09",
+  "check": "sales cannot start",
+  "ok": true,
+  "got": "403",
+  "want": "403"
+ },
+ {
+  "rule": "RG09",
+  "check": "assigned operator starts",
+  "ok": true,
+  "got": "200",
+  "want": "200"
+ },
+ {
+  "rule": "RG06",
+  "check": "complete without quantity refused",
+  "ok": true,
+  "got": "400",
+  "want": "(400, 422)"
+ },
+ {
+  "rule": "RG06",
+  "check": "complete with quantity 0 refused",
+  "ok": true,
+  "got": "400",
+  "want": "(400, 409, 422)"
+ },
+ {
+  "rule": "RG07",
+  "check": "good+rejected < completed refused",
+  "ok": true,
+  "got": "400",
+  "want": "(400, 409, 422)"
+ },
+ {
+  "rule": "RG07",
+  "check": "good+rejected > completed refused",
+  "ok": true,
+  "got": "400",
+  "want": "(400, 409, 422)"
+ },
+ {
+  "rule": "RG07",
+  "check": "negative rejected refused",
+  "ok": true,
+  "got": "400",
+  "want": "(400, 409, 422)"
+ },
+ {
+  "rule": "RG08",
+  "check": "order not READY while operation open",
+  "ok": true,
+  "got": "IN_PRODUCTION",
+  "want": "IN_PRODUCTION"
+ },
+ {
+  "rule": "RG06",
+  "check": "valid completion 10 = 9 + 1",
+  "ok": true,
+  "got": "200",
+  "want": "200"
+ },
+ {
+  "rule": "RG06",
+  "check": "completing twice refused",
+  "ok": true,
+  "got": "409",
+  "want": "(400, 409)"
+ },
+ {
+  "rule": "RG08",
+  "check": "operations done -> QUALITY_CHECK, not READY",
+  "ok": true,
+  "got": "QUALITY_CHECK",
+  "want": "QUALITY_CHECK"
+ },
+ {
+  "rule": "RG08",
+  "check": "manual transition to READY refused",
+  "ok": true,
+  "got": "403",
+  "want": "(400, 403, 409)"
+ },
+ {
+  "rule": "RG08",
+  "check": "FAILED inspection recorded",
+  "ok": true,
+  "got": "201",
+  "want": "(200, 201)"
+ },
+ {
+  "rule": "RG08",
+  "check": "FAILED inspection does not make order READY",
+  "ok": true,
+  "got": "True",
+  "want": "True"
+ },
+ {
+  "rule": "RG08",
+  "check": "defects > inspected refused",
+  "ok": true,
+  "got": "400",
+  "want": "(400, 409, 422)"
+ },
+ {
+  "rule": "RG08",
+  "check": "operator cannot record inspection",
+  "ok": true,
+  "got": "403",
+  "want": "403"
+ },
+ {
+  "rule": "RG08",
+  "check": "PASSED inspection -> READY",
+  "ok": true,
+  "got": "READY",
+  "want": "READY"
+ },
+ {
+  "rule": "FSM",
+  "check": "READY -> DRAFT refused",
+  "ok": true,
+  "got": "409",
+  "want": "(400, 409)"
+ },
+ {
+  "rule": "FSM",
+  "check": "READY -> DELIVERED (skip SHIPPED) refused",
+  "ok": true,
+  "got": "409",
+  "want": "(400, 409)"
+ },
+ {
+  "rule": "FSM",
+  "check": "READY -> SHIPPED",
+  "ok": true,
+  "got": "200",
+  "want": "200"
+ },
+ {
+  "rule": "FSM",
+  "check": "SHIPPED -> DELIVERED",
+  "ok": true,
+  "got": "200",
+  "want": "200"
+ },
+ {
+  "rule": "FSM",
+  "check": "DELIVERED -> CANCELLED refused",
+  "ok": true,
+  "got": "409",
+  "want": "(400, 409)"
+ },
+ {
+  "rule": "FSM",
+  "check": "unknown status refused",
+  "ok": true,
+  "got": "400",
+  "want": "(400, 422)"
+ },
+ {
+  "rule": "FSM",
+  "check": "DRAFT order can be cancelled",
+  "ok": true,
+  "got": "200",
+  "want": "200"
+ },
+ {
+  "rule": "FSM",
+  "check": "CANCELLED order cannot be confirmed",
+  "ok": true,
+  "got": "409",
+  "want": "(400, 409)"
+ },
+ {
+  "rule": "FSM",
+  "check": "unknown order -> 404",
+  "ok": true,
+  "got": "404",
+  "want": "404"
+ },
+ {
+  "rule": "FSM",
+  "check": "malformed id -> 400/404",
+  "ok": true,
+  "got": "400",
+  "want": "(400, 404)"
+ },
+ {
+  "rule": "RG10",
+  "check": "unknown machine refused",
+  "ok": true,
+  "got": "404",
+  "want": "(400, 404, 422)"
+ },
+ {
+  "rule": "RG10",
+  "check": "missing machine refused",
+  "ok": true,
+  "got": "400",
+  "want": "(400, 422)"
+ },
+ {
+  "rule": "RG10",
+  "check": "invalid status refused",
+  "ok": true,
+  "got": "400",
+  "want": "(400, 422)"
+ },
+ {
+  "rule": "RG10",
+  "check": "valid telemetry accepted",
+  "ok": true,
+  "got": "202",
+  "want": "(200, 201, 202)"
+ },
+ {
+  "rule": "RG10",
+  "check": "latest telemetry keeps sent timestamp",
+  "ok": true,
+  "got": "2026-01-02T03:04:05",
+  "want": "2026-01-02T03:04:05"
+ },
+ {
+  "rule": "RG10",
+  "check": "operator cannot post telemetry",
+  "ok": true,
+  "got": "403",
+  "want": "403"
+ },
+ {
+  "rule": "RG11",
+  "check": "order history has >= 7 steps",
+  "ok": true,
+  "got": "True",
+  "want": "True"
+ },
+ {
+  "rule": "RG11",
+  "check": "each row has author and date",
+  "ok": true,
+  "got": "True",
+  "want": "True"
+ },
+ {
+  "rule": "RG11",
+  "check": "chronological",
+  "ok": true,
+  "got": "True",
+  "want": "True"
+ },
+ {
+  "rule": "RG12",
+  "check": "anonymous GET /api/customers",
+  "ok": true,
+  "got": "401",
+  "want": "401"
+ },
+ {
+  "rule": "RG12",
+  "check": "operator1 GET /api/customers",
+  "ok": true,
+  "got": "403",
+  "want": "403"
+ },
+ {
+  "rule": "RG12",
+  "check": "warehouse GET /api/customers",
+  "ok": true,
+  "got": "403",
+  "want": "403"
+ },
+ {
+  "rule": "RG12",
+  "check": "sales GET /api/customers",
+  "ok": true,
+  "got": "200",
+  "want": "200"
+ },
+ {
+  "rule": "RG12",
+  "check": "manager GET /api/customers",
+  "ok": true,
+  "got": "200",
+  "want": "200"
+ },
+ {
+  "rule": "RG12",
+  "check": "admin GET /api/customers",
+  "ok": true,
+  "got": "200",
+  "want": "200"
+ },
+ {
+  "rule": "RG12",
+  "check": "operator1 POST /api/materials",
+  "ok": true,
+  "got": "400",
+  "want": "(400, 403)"
+ },
+ {
+  "rule": "RG12",
+  "check": "sales POST /api/stock-movements",
+  "ok": true,
+  "got": "400",
+  "want": "(400, 403)"
+ },
+ {
+  "rule": "RG12",
+  "check": "quality POST /api/stock-movements",
+  "ok": true,
+  "got": "400",
+  "want": "(400, 403)"
+ },
+ {
+  "rule": "RG12",
+  "check": "sales POST /api/machines",
+  "ok": true,
+  "got": "400",
+  "want": "(400, 403)"
+ },
+ {
+  "rule": "RG12",
+  "check": "operator1 POST /api/quality-inspections",
+  "ok": true,
+  "got": "400",
+  "want": "(400, 403)"
+ },
+ {
+  "rule": "RG12",
+  "check": "operator1 GET /api/production-orders",
+  "ok": true,
+  "got": "200",
+  "want": "200"
+ },
+ {
+  "rule": "RG12",
+  "check": "warehouse GET /api/stocks",
+  "ok": true,
+  "got": "200",
+  "want": "200"
+ },
+ {
+  "rule": "RG12",
+  "check": "operator1 GET /api/quality/kpis",
+  "ok": true,
+  "got": "200",
+  "want": "200"
+ },
+ {
+  "rule": "RG12",
+  "check": "maintenance GET /api/machines",
+  "ok": true,
+  "got": "200",
+  "want": "200"
+ },
+ {
+  "rule": "RG12",
+  "check": "anonymous GET /api/machines",
+  "ok": true,
+  "got": "401",
+  "want": "401"
+ },
+ {
+  "rule": "RG12",
+  "check": "operator1 POST /api/orders",
+  "ok": true,
+  "got": "400",
+  "want": "(400, 403)"
+ },
+ {
+  "rule": "RG12",
+  "check": "anonymous POST /api/orders",
+  "ok": true,
+  "got": "401",
+  "want": "401"
+ },
+ {
+  "rule": "RG12",
+  "check": "token with altered signature rejected",
+  "ok": true,
+  "got": "401",
+  "want": "401"
+ },
+ {
+  "rule": "VAL",
+  "check": "missing required parameter gives 400 (not 403)",
+  "ok": true,
+  "got": "400",
+  "want": "400"
+ },
+ {
+  "rule": "VAL",
+  "check": "unknown API path gives 404 or 403 from gateway, never 5xx",
+  "ok": true,
+  "got": "True",
+  "want": "True"
+ },
+ {
+  "rule": "VAL",
+  "check": "duplicate customer code refused",
+  "ok": true,
+  "got": "409",
+  "want": "(409, 400)"
+ },
+ {
+  "rule": "VAL",
+  "check": "customer without name/code refused",
+  "ok": true,
+  "got": "400",
+  "want": "(400, 422)"
+ },
+ {
+  "rule": "VAL",
+  "check": "oversized field refused cleanly",
+  "ok": true,
+  "got": "400",
+  "want": "(400, 422)"
+ },
+ {
+  "rule": "VAL",
+  "check": "invalid enum refused",
+  "ok": true,
+  "got": "400",
+  "want": "(400, 422)"
+ },
+ {
+  "rule": "VAL",
+  "check": "negative page size: no 5xx",
+  "ok": true,
+  "got": "True",
+  "want": "True"
+ },
+ {
+  "rule": "VAL",
+  "check": "huge page size: no 5xx",
+  "ok": true,
+  "got": "True",
+  "want": "True"
+ },
+ {
+  "rule": "VAL",
+  "check": "SQL-injection-like search: no 5xx",
+  "ok": true,
+  "got": "True",
+  "want": "True"
+ },
+ {
+  "rule": "VAL",
+  "check": "garbage path id: no 5xx",
+  "ok": true,
+  "got": "True",
+  "want": "True"
+ },
+ {
+  "rule": "VAL",
+  "check": "errors are JSON with correlationId",
+  "ok": true,
+  "got": "True",
+  "want": "True"
+ }
+]

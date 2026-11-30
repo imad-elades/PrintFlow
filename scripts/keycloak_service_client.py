@@ -1,0 +1,63 @@
+#!/usr/bin/env python3
+"""Creates (idempotently) the Keycloak client 'printflow-services' used for service-to-service calls (client credentials).
+
+Why a script and not the realm import: Keycloak 26.0.x fails to import a realm file that contains a service-account client
+("Session not bound to a realm"), so this client is created through the Admin REST API right after the realm exists.
+Env: KEYCLOAK_URL (default http://localhost:9080), KC_ADMIN, KC_ADMIN_PASSWORD, SERVICE_CLIENT_SECRET.
+Tokens of this client carry ROLE_SERVICE (hardcoded-role mapper) and the printflow-api audience.
+"""
+import json, os, sys, time, urllib.error, urllib.parse, urllib.request
+
+KC = os.getenv("KEYCLOAK_URL", "http://localhost:9080")
+ADMIN = os.getenv("KC_ADMIN") or sys.exit("KC_ADMIN required")
+PWD = os.getenv("KC_ADMIN_PASSWORD") or sys.exit("KC_ADMIN_PASSWORD required")
+SECRET = os.getenv("SERVICE_CLIENT_SECRET") or sys.exit("SERVICE_CLIENT_SECRET required")
+REALM = "PRINTFLOW"
+
+
+def call(method, path, body=None, token=None, form=False):
+    h = {}
+    data = None
+    if body is not None:
+        data = urllib.parse.urlencode(body).encode() if form else json.dumps(body).encode()
+        h["Content-Type"] = "application/x-www-form-urlencoded" if form else "application/json"
+    if token:
+        h["Authorization"] = "Bearer " + token
+    try:
+        with urllib.request.urlopen(urllib.request.Request(KC + path, data=data, method=method, headers=h), timeout=20) as r:
+            raw = r.read()
+            return r.status, (json.loads(raw) if raw and r.headers.get("Content-Type", "").startswith("application/json") else raw)
+    except urllib.error.HTTPError as e:
+        return e.code, e.read()
+
+
+def main():
+    for _ in range(60):   # wait for Keycloak
+        try:
+            if urllib.request.urlopen(KC + f"/realms/{REALM}", timeout=3).status == 200:
+                break
+        except Exception:
+            time.sleep(3)
+    s, t = call("POST", "/realms/master/protocol/openid-connect/token",
+                {"grant_type": "password", "client_id": "admin-cli", "username": ADMIN, "password": PWD}, form=True)
+    assert s == 200, f"admin login failed: {s} {t!r}"
+    tok = t["access_token"]
+    s, existing = call("GET", f"/admin/realms/{REALM}/clients?clientId=printflow-services", token=tok)
+    client = {
+        "clientId": "printflow-services", "name": "PrintFlow internal services", "enabled": True, "publicClient": False,
+        "secret": SECRET, "serviceAccountsEnabled": True, "standardFlowEnabled": False, "directAccessGrantsEnabled": False,
+        "protocol": "openid-connect", "defaultClientScopes": ["roles", "profile", "email", "printflow-api"],
+        "protocolMappers": [{"name": "service-role", "protocol": "openid-connect", "protocolMapper": "oidc-hardcoded-role-mapper",
+                             "consentRequired": False, "config": {"role": "ROLE_SERVICE"}}],
+    }
+    if existing:
+        s, _ = call("PUT", f"/admin/realms/{REALM}/clients/{existing[0]['id']}", {**client, "id": existing[0]["id"]}, token=tok)
+        print("printflow-services updated" if s in (200, 204) else f"update failed {s}")
+    else:
+        s, b = call("POST", f"/admin/realms/{REALM}/clients", client, token=tok)
+        assert s == 201, f"create failed {s} {b!r}"
+        print("printflow-services created")
+
+
+if __name__ == "__main__":
+    main()

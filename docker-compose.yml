@@ -1,0 +1,214 @@
+# PrintFlow local environment.
+#   docker compose up -d                       -> dependencies only (PostgreSQL, Keycloak, Mosquitto)
+#   docker compose --profile apps up -d --build -> + gateway and the 6 microservices (jars must be built: ./scripts/build-all.sh)
+#   docker compose --profile phase2 up -d      -> + RabbitMQ (phase 2, not used by the MVP)
+#   docker compose --profile sim up -d         -> + IoT simulator container
+# Image tags are pinned (no :latest).
+name: printflow
+
+x-service: &service
+  restart: unless-stopped
+  depends_on:
+    postgres: { condition: service_healthy }
+    keycloak: { condition: service_healthy }
+    keycloak-init: { condition: service_completed_successfully }
+  environment: &service-env
+    KEYCLOAK_ISSUER_URI: http://localhost:9080/realms/PRINTFLOW
+    KEYCLOAK_JWK_SET_URI: http://keycloak:8080/realms/PRINTFLOW/protocol/openid-connect/certs
+    KEYCLOAK_AUDIENCE: printflow-api
+    KEYCLOAK_TOKEN_URI: http://keycloak:8080/realms/PRINTFLOW/protocol/openid-connect/token
+    SERVICE_CLIENT_SECRET: ${SERVICE_CLIENT_SECRET:?set in .env}
+
+services:
+  postgres:
+    image: postgres:16.4
+    environment:
+      POSTGRES_USER: printflow_admin
+      POSTGRES_PASSWORD: ${POSTGRES_ADMIN_PASSWORD:?set in .env}
+      CUSTOMER_DB_PASSWORD: ${CUSTOMER_DB_PASSWORD:?}
+      CATALOG_DB_PASSWORD: ${CATALOG_DB_PASSWORD:?}
+      ORDER_DB_PASSWORD: ${ORDER_DB_PASSWORD:?}
+      PRODUCTION_DB_PASSWORD: ${PRODUCTION_DB_PASSWORD:?}
+      INVENTORY_DB_PASSWORD: ${INVENTORY_DB_PASSWORD:?}
+      IOTQUALITY_DB_PASSWORD: ${IOTQUALITY_DB_PASSWORD:?}
+      KEYCLOAK_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:?}
+      ASSISTANT_DB_PASSWORD: ${ASSISTANT_DB_PASSWORD:?}
+    # host port is configurable: a local PostgreSQL on Windows often already uses 5432
+    ports: ["127.0.0.1:${POSTGRES_HOST_PORT:-5433}:5432"]
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./infrastructure/postgres/init-databases.sh:/docker-entrypoint-initdb.d/init-databases.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U printflow_admin -d postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.0.5
+    command: ["start-dev", "--import-realm", "--health-enabled=true"]   # start-dev: local development only
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KC_ADMIN:?}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KC_ADMIN_PASSWORD:?}
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://postgres:5432/printflow_keycloak
+      KC_DB_USERNAME: printflow_keycloak
+      KC_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:?}
+      KC_HOSTNAME: http://localhost:9080
+      DEMO_PASSWORD: ${DEMO_PASSWORD:?}
+    ports: ["9080:8080"]
+    volumes:
+      - ./infrastructure/keycloak/printflow-realm.json:/opt/keycloak/data/import/printflow-realm.json:ro
+    depends_on:
+      postgres: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD-SHELL", "exec 3<>/dev/tcp/127.0.0.1/9000 && echo -e 'GET /health/ready HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && grep -q '\"status\": \"UP\"' <&3"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 40s
+
+  # Creates the 'printflow-services' service-account client (cannot be part of the realm import on Keycloak 26.0.5).
+  keycloak-init:
+    image: python:3.12.7-alpine
+    command: ["python", "/init/keycloak_service_client.py"]
+    environment:
+      KEYCLOAK_URL: http://keycloak:8080
+      KC_ADMIN: ${KC_ADMIN:?}
+      KC_ADMIN_PASSWORD: ${KC_ADMIN_PASSWORD:?}
+      SERVICE_CLIENT_SECRET: ${SERVICE_CLIENT_SECRET:?set in .env}
+    volumes:
+      - ./scripts/keycloak_service_client.py:/init/keycloak_service_client.py:ro
+    depends_on:
+      keycloak: { condition: service_healthy }
+    restart: "no"
+
+  mosquitto:
+    image: eclipse-mosquitto:2.0.20
+    ports: ["1883:1883"]
+    volumes:
+      - ./infrastructure/mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+      - mosquitto-data:/mosquitto/data
+
+  rabbitmq:
+    profiles: ["phase2"]
+    image: rabbitmq:3.13.7-management
+    ports: ["5672:5672", "15672:15672"]
+
+  gateway:
+    <<: *service
+    profiles: ["apps"]
+    build: ./backend/gateway
+    ports: ["8080:8080"]
+    environment:
+      <<: *service-env
+      CUSTOMER_SERVICE_URL: http://customer-service:8081
+      CATALOG_SERVICE_URL: http://catalog-service:8082
+      ORDER_SERVICE_URL: http://order-service:8083
+      PRODUCTION_SERVICE_URL: http://production-service:8084
+      INVENTORY_SERVICE_URL: http://inventory-service:8085
+      IOT_QUALITY_SERVICE_URL: http://iot-quality-service:8086
+      ASSISTANT_SERVICE_URL: http://assistant-service:8088
+
+  customer-service:
+    <<: *service
+    profiles: ["apps"]
+    build: ./backend/customer-service
+    ports: ["8081:8081"]
+    environment:
+      <<: *service-env
+      CUSTOMER_DB_URL: jdbc:postgresql://postgres:5432/printflow_customer
+      CUSTOMER_DB_USER: printflow_customer
+      CUSTOMER_DB_PASSWORD: ${CUSTOMER_DB_PASSWORD:?}
+
+  catalog-service:
+    <<: *service
+    profiles: ["apps"]
+    build: ./backend/catalog-service
+    ports: ["8082:8082"]
+    environment:
+      <<: *service-env
+      CATALOG_DB_URL: jdbc:postgresql://postgres:5432/printflow_catalog
+      CATALOG_DB_USER: printflow_catalog
+      CATALOG_DB_PASSWORD: ${CATALOG_DB_PASSWORD:?}
+
+  order-service:
+    <<: *service
+    profiles: ["apps"]
+    build: ./backend/order-service
+    ports: ["8083:8083"]
+    environment:
+      <<: *service-env
+      ORDER_DB_URL: jdbc:postgresql://postgres:5432/printflow_order
+      ORDER_DB_USER: printflow_order
+      ORDER_DB_PASSWORD: ${ORDER_DB_PASSWORD:?}
+      CUSTOMER_SERVICE_URL: http://customer-service:8081
+      CATALOG_SERVICE_URL: http://catalog-service:8082
+      PRODUCTION_SERVICE_URL: http://production-service:8084
+
+  production-service:
+    <<: *service
+    profiles: ["apps"]
+    build: ./backend/production-service
+    ports: ["8084:8084"]
+    environment:
+      <<: *service-env
+      PRODUCTION_DB_URL: jdbc:postgresql://postgres:5432/printflow_production
+      PRODUCTION_DB_USER: printflow_production
+      PRODUCTION_DB_PASSWORD: ${PRODUCTION_DB_PASSWORD:?}
+      ORDER_SERVICE_URL: http://order-service:8083
+      INVENTORY_SERVICE_URL: http://inventory-service:8085
+
+  inventory-service:
+    <<: *service
+    profiles: ["apps"]
+    build: ./backend/inventory-service
+    ports: ["8085:8085"]
+    environment:
+      <<: *service-env
+      INVENTORY_DB_URL: jdbc:postgresql://postgres:5432/printflow_inventory
+      INVENTORY_DB_USER: printflow_inventory
+      INVENTORY_DB_PASSWORD: ${INVENTORY_DB_PASSWORD:?}
+
+  iot-quality-service:
+    <<: *service
+    profiles: ["apps"]
+    build: ./backend/iot-quality-service
+    ports: ["8086:8086"]
+    environment:
+      <<: *service-env
+      IOTQUALITY_DB_URL: jdbc:postgresql://postgres:5432/printflow_iotquality
+      IOTQUALITY_DB_USER: printflow_iotquality
+      IOTQUALITY_DB_PASSWORD: ${IOTQUALITY_DB_PASSWORD:?}
+      MQTT_BROKER_URL: tcp://mosquitto:1883
+      ORDER_SERVICE_URL: http://order-service:8083
+
+  assistant-service:
+    <<: *service
+    profiles: ["apps"]
+    build: ./backend/assistant-service
+    ports: ["8088:8088"]
+    extra_hosts: ["host.docker.internal:host-gateway"]   # lets a local Ollama / LM Studio on the host be reached on Linux too
+    environment:
+      <<: *service-env
+      ASSISTANT_DB_URL: jdbc:postgresql://postgres:5432/printflow_assistant
+      ASSISTANT_DB_USER: printflow_assistant
+      ASSISTANT_DB_PASSWORD: ${ASSISTANT_DB_PASSWORD:?}
+      ASSISTANT_SECRET_KEY: ${ASSISTANT_SECRET_KEY:?}
+      # true = the admin may point a provider at a model on this PC (Ollama, LM Studio: http://host.docker.internal:11434/v1). Link-local/metadata addresses stay blocked either way.
+      ASSISTANT_ALLOW_LOCAL_MODELS: ${ASSISTANT_ALLOW_LOCAL_MODELS:-true}
+      ORDER_SERVICE_URL: http://order-service:8083
+      PRODUCTION_SERVICE_URL: http://production-service:8084
+      INVENTORY_SERVICE_URL: http://inventory-service:8085
+      IOT_QUALITY_SERVICE_URL: http://iot-quality-service:8086
+
+  iot-simulator:
+    profiles: ["sim"]
+    build: ./iot-simulator
+    depends_on: [mosquitto]
+    environment:
+      MQTT_HOST: mosquitto
+
+volumes:
+  pgdata:
+  mosquitto-data:
