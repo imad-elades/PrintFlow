@@ -32,7 +32,7 @@ spring:
         - id: customer-service
           uri: ${CUSTOMER_SERVICE_URL:http://localhost:8081}
           predicates:
-            - Path=/api/customers/**,/api/customers,/api/addresses/**,/api/addresses,/api/contacts/**,/api/contacts
+            - Path=/api/public/register,/api/admin/users/**,/api/admin/users,/api/customers/**,/api/customers,/api/addresses/**,/api/addresses,/api/contacts/**,/api/contacts
           filters:
             - name: CircuitBreaker
               args:
@@ -77,6 +77,22 @@ spring:
             - name: CircuitBreaker
               args:
                 name: iot-quality-service
+        - id: payment-service
+          uri: ${PAYMENT_SERVICE_URL:http://localhost:8090}
+          predicates:
+            - Path=/api/payments/**,/api/payments
+          filters:
+            - name: CircuitBreaker
+              args:
+                name: payment-service
+        - id: digital-twin-service
+          uri: ${TWIN_SERVICE_URL:http://localhost:8089}
+          predicates:
+            - Path=/api/twin/**,/api/twin
+          filters:
+            - name: CircuitBreaker
+              args:
+                name: digital-twin-service
         - id: assistant-service
           uri: ${ASSISTANT_SERVICE_URL:http://localhost:8088}
           predicates:

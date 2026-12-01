@@ -57,6 +57,20 @@ def main():
         s, b = call("POST", f"/admin/realms/{REALM}/clients", client, token=tok)
         assert s == 201, f"create failed {s} {b!r}"
         print("printflow-services created")
+    grant_user_admin(tok)
+
+
+def grant_user_admin(tok):
+    """Lets the service account call the Admin API for the admin user-management screen (view/query/manage users)."""
+    s, cl = call("GET", f"/admin/realms/{REALM}/clients?clientId=printflow-services", token=tok)
+    s, sa = call("GET", f"/admin/realms/{REALM}/clients/{cl[0]['id']}/service-account-user", token=tok)
+    s, rm = call("GET", f"/admin/realms/{REALM}/clients?clientId=realm-management", token=tok)
+    rid = rm[0]["id"]
+    wanted = {"view-users", "query-users", "manage-users", "view-realm"}
+    s, roles = call("GET", f"/admin/realms/{REALM}/clients/{rid}/roles", token=tok)
+    pick = [{"id": r["id"], "name": r["name"]} for r in roles if r["name"] in wanted]
+    s, _ = call("POST", f"/admin/realms/{REALM}/users/{sa['id']}/role-mappings/clients/{rid}", pick, token=tok)
+    print("realm-management roles granted" if s in (200, 204) else f"grant failed {s}")
 
 
 if __name__ == "__main__":

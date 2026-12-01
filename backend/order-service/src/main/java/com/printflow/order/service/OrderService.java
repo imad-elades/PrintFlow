@@ -69,8 +69,17 @@ public class OrderService {
     }
 
     // ------------------------------------------------------------------ create
+    /** Customer portal: the customer is the caller (resolved from the token), never taken from the request. */
+    public OrderDetail createForMe(CreateMyOrder req) {
+        RemoteServices.CustomerView me = remote.currentCustomer();
+        return doCreate(new CreateOrder(me.id(), req.requiredDate(), req.notes(), req.items()), me);
+    }
+
     public OrderDetail create(CreateOrder req) {
-        RemoteServices.CustomerView c = remote.customer(req.customerId());
+        return doCreate(req, remote.customer(req.customerId()));
+    }
+
+    private OrderDetail doCreate(CreateOrder req, RemoteServices.CustomerView c) {
         if (!Boolean.TRUE.equals(c.active())) throw new ConflictException("Customer is not active");
         List<PricingService.Priced> priced = req.items().stream().map(l -> pricing.price(l.productVariantId(), l.quantity())).toList();
         return tx.execute(st -> {

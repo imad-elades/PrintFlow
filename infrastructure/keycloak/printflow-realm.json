@@ -556,5 +556,26 @@
     "email",
     "roles",
     "web-origins"
-  ]
+  ],
+  "smtpServer": {
+    "host": "${KC_SMTP_HOST:localhost}",
+    "port": "${KC_SMTP_PORT:1025}",
+    "from": "${KC_SMTP_FROM:no-reply@printflow.local}",
+    "fromDisplayName": "PrintFlow",
+    "auth": "false",
+    "ssl": "false",
+    "starttls": "false"
+  },
+  "loginTheme": "printflow",
+  "accountTheme": "printflow",
+  "emailTheme": "printflow",
+  "defaultLocale": "fr",
+  "internationalizationEnabled": true,
+  "supportedLocales": [
+    "fr",
+    "en"
+  ],
+  "passwordPolicy": "length(12) and digits(1) and lowerCase(1) and upperCase(1) and specialChars(1) and notUsername(undefined) and passwordHistory(3)",
+  "failureFactor": 5,
+  "maxFailureWaitSeconds": 900
 }

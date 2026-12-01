@@ -1,0 +1,68 @@
+server:
+  port: ${SERVER_PORT:8090}
+
+spring:
+  application:
+    name: payment-service
+  datasource:
+    url: ${PAYMENT_DB_URL:jdbc:postgresql://localhost:5432/printflow_payment}
+    username: ${PAYMENT_DB_USER:printflow_payment}
+    password: ${PAYMENT_DB_PASSWORD:}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  flyway:
+    enabled: true
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${KEYCLOAK_ISSUER_URI:http://localhost:9080/realms/PRINTFLOW}
+          jwk-set-uri: ${KEYCLOAK_JWK_SET_URI:http://localhost:9080/realms/PRINTFLOW/protocol/openid-connect/certs}
+          audiences: ${KEYCLOAK_AUDIENCE:printflow-api}
+  mail:
+    host: ${SMTP_HOST:localhost}
+    port: ${SMTP_PORT:1025}
+    username: ${SMTP_USER:}
+    password: ${SMTP_PASSWORD:}
+    properties:
+      mail:
+        smtp:
+          auth: ${SMTP_AUTH:false}
+          starttls:
+            enable: ${SMTP_STARTTLS:false}
+    from: ${SMTP_FROM:PrintFlow <no-reply@printflow.local>}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+
+printflow:
+  payment:
+    mode: ${PAYMENT_MODE:test}
+    webhook-secret: ${PAYMENT_WEBHOOK_SECRET:dev-only-webhook-secret-change-me}
+    currency: MAD
+    methods: ${PAYMENT_METHODS:TEST_CARD,COD,BANK_TRANSFER}
+    transfer-rib: ${TRANSFER_RIB:}
+    public-base-url: ${PUBLIC_BASE_URL:http://localhost:8087}
+    cmi-store-key: ${CMI_STORE_KEY:}
+    cmi-client-id: ${CMI_CLIENT_ID:}
+    cmi-gateway-url: ${CMI_GATEWAY_URL:https://payment.cmi.co.ma/fim/est3Dgate}
+    youcanpay-private-key: ${YOUCANPAY_PRIVATE_KEY:}
+    youcanpay-public-key: ${YOUCANPAY_PUBLIC_KEY:}
+    youcanpay-sandbox: ${YOUCANPAY_SANDBOX:true}
+    paypal-client-id: ${PAYPAL_CLIENT_ID:}
+    paypal-client-secret: ${PAYPAL_CLIENT_SECRET:}
+    paypal-base-url: ${PAYPAL_BASE_URL:https://api-m.sandbox.paypal.com}
+    paypal-currency: ${PAYPAL_CURRENCY:EUR}
+    paypal-mad-rate: ${PAYPAL_MAD_RATE:0.0930}
+  services:
+    order-url: ${ORDER_SERVICE_URL:http://localhost:8083}
+    customer-url: ${CUSTOMER_SERVICE_URL:http://localhost:8081}

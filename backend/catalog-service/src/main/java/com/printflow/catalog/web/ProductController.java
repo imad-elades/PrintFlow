@@ -18,8 +18,8 @@ import org.springframework.web.bind.annotation.*;
 @RequestMapping("/api/products")
 public class ProductController {
 
-    private final ProductRepository repo;
-    public ProductController(ProductRepository repo) { this.repo = repo; }
+    private final ProductRepository repo; private final ProductVariantRepository variants;
+    public ProductController(ProductRepository repo, ProductVariantRepository variants) { this.repo = repo; this.variants = variants; }
 
     @GetMapping
     @PreAuthorize("hasAnyAuthority('ROLE_ADMIN', 'ROLE_MANAGER', 'ROLE_SALES', 'ROLE_PRODUCTION_MANAGER', 'ROLE_OPERATOR', 'ROLE_WAREHOUSE', 'ROLE_QUALITY', 'ROLE_MAINTENANCE', 'ROLE_CUSTOMER')")
@@ -57,8 +57,10 @@ public class ProductController {
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @PreAuthorize("hasAnyAuthority('ROLE_ADMIN')")
+    @org.springframework.transaction.annotation.Transactional
     public void delete(@PathVariable UUID id) {
         if (!repo.existsById(id)) throw new NotFoundException("Product " + id + " not found");
+        variants.deleteAll(variants.findByProductId(id));   // no FK between the tables: never leave orphan variants
         repo.deleteById(id);
     }
 }

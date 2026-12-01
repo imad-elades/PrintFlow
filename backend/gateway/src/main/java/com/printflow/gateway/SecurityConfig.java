@@ -31,6 +31,9 @@ public class SecurityConfig {
             .cors(c -> {})
             .authorizeExchange(a -> a
                 .pathMatchers("/actuator/health/**", "/actuator/info", "/fallback/**").permitAll()
+                // Payment provider webhooks/callbacks are anonymous by design: each one authenticates with its own signature (HMAC).
+                .pathMatchers(org.springframework.http.HttpMethod.POST, "/api/public/register").permitAll()
+                .pathMatchers("/api/payments/webhook", "/api/payments/webhook/**", "/api/payments/callback", "/api/payments/callback/**").permitAll()
                 .pathMatchers("/api/**").authenticated()
                 .anyExchange().permitAll())              // static Angular app, /docs/** OpenAPI contracts
             .oauth2ResourceServer(o -> o.jwt(j -> j.jwtAuthenticationConverter(new ReactiveJwtAuthenticationConverterAdapter(converter()))))

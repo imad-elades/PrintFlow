@@ -1,0 +1,19 @@
+/* PrintFlow login theme: warm paper background, ink card, orange accent. Light by default, dark when the OS asks for it. */
+:root { --pf-bg:#f6f2eb; --pf-card:#fffdf9; --pf-text:#1f1b16; --pf-muted:#6b6258; --pf-line:#d3c9b8; --pf-accent:#d9480f; --pf-accent-hover:#b83c08; --pf-weak:#fde8dc; --pf-bad:#b3261e; }
+@media (prefers-color-scheme: dark) { :root { --pf-bg:#17140f; --pf-card:#221e18; --pf-text:#f3ece0; --pf-muted:#b3a897; --pf-line:#40382d; --pf-accent:#ff7a3d; --pf-accent-hover:#ff9560; --pf-weak:#3a2519; --pf-bad:#ff8a80; } }
+html, body, .login-pf body, .login-pf { background:var(--pf-bg) !important; color:var(--pf-text); font-family:'Inter','IBM Plex Sans',system-ui,sans-serif; }
+.login-pf body { background-image:none !important; }
+#kc-header-wrapper { text-align:center; font-family:Georgia,'Fraunces',serif; font-weight:600; font-size:30px; letter-spacing:-.01em; text-transform:none; color:var(--pf-text); padding:36px 0 8px; }
+#kc-header-wrapper::before { content:''; display:block; width:34px; height:34px; margin:0 auto 12px; border:2px solid var(--pf-accent); border-radius:8px; }
+.card-pf, #kc-content-wrapper { background:var(--pf-card) !important; color:var(--pf-text); border:1px solid var(--pf-line); border-top:3px solid var(--pf-accent) !important; border-radius:10px; box-shadow:0 1px 2px #1f1b160d, 0 10px 30px #1f1b160f; }
+#kc-page-title, h1 { font-family:Georgia,'Fraunces',serif; font-weight:600; color:var(--pf-text); }
+label, .control-label { color:var(--pf-muted); font-weight:600; font-size:13px; }
+input[type=text], input[type=password], input[type=email], .form-control { background:var(--pf-card) !important; color:var(--pf-text) !important; border:1px solid var(--pf-line) !important; border-radius:8px; box-shadow:none; padding:9px 12px; height:auto; }
+input:focus, .form-control:focus { border-color:var(--pf-accent) !important; outline:3px solid var(--pf-weak); }
+.btn-primary, #kc-login, input[type=submit].btn-primary { background:var(--pf-accent) !important; border:0 !important; color:#fff !important; border-radius:8px; font-weight:600; padding:10px 16px; text-shadow:none; box-shadow:0 1px 0 #00000014; }
+.btn-primary:hover, #kc-login:hover { background:var(--pf-accent-hover) !important; }
+a { color:var(--pf-accent); } a:hover { color:var(--pf-accent-hover); }
+.alert-error, .pf-m-danger { background:var(--pf-weak); border:1px solid var(--pf-bad); color:var(--pf-bad); border-radius:8px; }
+.alert-success, .alert-info, .alert-warning { border-radius:8px; }
+#kc-locale ul { background:var(--pf-card); border:1px solid var(--pf-line); }
+@media (max-width:600px) { #kc-header-wrapper { font-size:24px; padding-top:24px; } .login-pf .container, .card-pf { margin:0 8px; padding:16px; } }

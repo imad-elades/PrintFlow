@@ -90,7 +90,7 @@ public class QualityController {
     @PostMapping("/telemetry") @ResponseStatus(HttpStatus.ACCEPTED) @PreAuthorize("hasAnyAuthority('ROLE_ADMIN','ROLE_MAINTENANCE')")
     public void push(@Valid @RequestBody TelemetryIn t) {
         Machine m = machines.findById(t.machineId()).orElseThrow(() -> new NotFoundException("Machine " + t.machineId() + " not found"));
-        ingest.store(m.getCode(), new TelemetryIngestService.Payload(m.getCode(), t.recordedAt(), t.status(), t.temperature(), t.counter(), t.speed(), t.cycleTimeSeconds()));
+        ingest.store(m.getCode(), new TelemetryIngestService.Payload(m.getCode(), t.recordedAt(), t.status(), t.temperature(), t.counter(), t.speed(), t.cycleTimeSeconds(), t.metrics() == null ? null : new java.util.HashMap<String, Object>(t.metrics())));
     }
 
     // ---- maintenance (simple requests)

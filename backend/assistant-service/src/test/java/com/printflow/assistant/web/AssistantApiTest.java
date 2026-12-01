@@ -100,9 +100,17 @@ class AssistantApiTest {
         mvc.perform(get("/api/assistant/status").with(as("OPERATOR"))).andExpect(jsonPath("$.provider").value("A"));
     }
 
-    @Test void chatWithoutProviderIs409() throws Exception {
+    @Test void chatWithoutProviderUsesBuiltinRoleAwareHelp() throws Exception {
         mvc.perform(get("/api/assistant/status").with(as("SALES"))).andExpect(jsonPath("$.configured").value(false));
-        mvc.perform(post("/api/assistant/chat").with(as("SALES")).contentType(MediaType.APPLICATION_JSON).content("{\"message\":\"salut\"}")).andExpect(status().isConflict());
+        String[][] cases = {{"SALES", "commercial"}, {"OPERATOR", "opérateur"}, {"WAREHOUSE", "magasinier"}, {"QUALITY", "qualité"}, {"MAINTENANCE", "maintenance"}, {"MANAGER", "direction"}, {"ADMIN", "administrateur"}, {"CUSTOMER", "client"}};
+        for (String[] c : cases)
+            mvc.perform(post("/api/assistant/chat").with(as(c[0])).contentType(MediaType.APPLICATION_JSON).content("{\"message\":\"que puis-je faire ?\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.provider").value("Aide intégrée")).andExpect(jsonPath("$.answer").value(org.hamcrest.Matchers.containsString(c[1])));
+        mvc.perform(post("/api/assistant/chat").with(as("SALES")).contentType(MediaType.APPLICATION_JSON).content("{\"message\":\"Que dit la règle RG02 ?\"}"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.answer").value(org.hamcrest.Matchers.containsString("visuel approuvé")));
+        // a customer never gets staff figures
+        mvc.perform(post("/api/assistant/chat").with(as("CUSTOMER")).contentType(MediaType.APPLICATION_JSON).content("{\"message\":\"stocks bas ?\"}"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.answer").value(org.hamcrest.Matchers.containsString("pas accessibles")));
     }
 
     @Test void everyRoleCanChatAndTheKeyReachesTheProviderAsBearer() throws Exception {

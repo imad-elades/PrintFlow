@@ -20,7 +20,11 @@ public class TelemetryIngestService {
     private static final Logger log = LoggerFactory.getLogger(TelemetryIngestService.class);
 
     @JsonIgnoreProperties(ignoreUnknown = true)
-    public record Payload(String machineCode, Instant timestamp, MachineStatus status, Double temperature, Long counter, Double speed, Double cycleTimeSeconds) {}
+    public record Payload(String machineCode, Instant timestamp, MachineStatus status, Double temperature, Long counter, Double speed, Double cycleTimeSeconds, java.util.Map<String, Object> metrics) {
+        public Payload(String machineCode, Instant timestamp, MachineStatus status, Double temperature, Long counter, Double speed, Double cycleTimeSeconds) {
+            this(machineCode, timestamp, status, temperature, counter, speed, cycleTimeSeconds, null);
+        }
+    }
 
     @org.springframework.beans.factory.annotation.Value("${printflow.iot.max-temperature:85}")
     private double maxTemperature;
@@ -61,6 +65,7 @@ public class TelemetryIngestService {
         Telemetry t = new Telemetry();
         t.setMachineId(m.getId()); t.setRecordedAt(at); t.setStatus(p.status()); t.setTemperature(p.temperature());
         t.setCounter(p.counter()); t.setSpeed(p.speed()); t.setCycleTimeSeconds(p.cycleTimeSeconds());
+        t.setMetrics(metricsJson(p.metrics()));
         telemetry.save(t);
         if (m.getStatus() != p.status()) {
             event(m, at, EventType.STATUS_CHANGE, p.status() == MachineStatus.ERROR ? EventSeverity.CRITICAL : EventSeverity.INFO,
@@ -79,6 +84,16 @@ public class TelemetryIngestService {
         m.setLastSeenAt(at);
         machines.save(m);
         return true;
+    }
+
+    /** Keeps only finite numeric channels with short names (at most 24), stored as JSON; null when there are none. */
+    String metricsJson(java.util.Map<String, Object> in) {
+        if (in == null || in.isEmpty()) return null;
+        java.util.Map<String, Double> clean = new java.util.TreeMap<>();
+        for (var e : in.entrySet()) {
+            if (e.getKey() != null && e.getKey().matches("[A-Za-z][A-Za-z0-9_]{0,31}") && e.getValue() instanceof Number n && Double.isFinite(n.doubleValue()) && clean.size() < 24) clean.put(e.getKey(), n.doubleValue());
+        }
+        try { return clean.isEmpty() ? null : mapper.writeValueAsString(clean); } catch (Exception ex) { return null; }
     }
 
     private void event(Machine m, Instant at, EventType type, EventSeverity sev, String msg) {

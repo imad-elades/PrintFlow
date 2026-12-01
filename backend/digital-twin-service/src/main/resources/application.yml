@@ -1,0 +1,21 @@
+server:
+  port: ${SERVER_PORT:8089}
+spring:
+  application:
+    name: digital-twin-service
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${KEYCLOAK_ISSUER_URI:http://localhost:9080/realms/PRINTFLOW}
+          jwk-set-uri: ${KEYCLOAK_JWK_SET_URI:http://localhost:9080/realms/PRINTFLOW/protocol/openid-connect/certs}
+          audiences: ${KEYCLOAK_AUDIENCE:printflow-api}
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+printflow:
+  services:
+    iot-url: ${IOT_SERVICE_URL:http://localhost:8086}
+    production-url: ${PRODUCTION_SERVICE_URL:http://localhost:8084}

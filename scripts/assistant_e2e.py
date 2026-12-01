@@ -19,7 +19,7 @@ def check(n, got, want):
 KEY = "sk-e2e-SECRET-4321"
 s, ps = call("admin", "GET", "/api/assistant/providers")
 for p in ps: call("admin", "DELETE", f"/api/assistant/providers/{p['id']}")
-check("chat before configuration -> 409", call("sales", "POST", "/api/assistant/chat", {"message": "salut"})[0], 409)
+check("chat before configuration -> built-in help 200", call("sales", "POST", "/api/assistant/chat", {"message": "salut"})[0], 200)
 for u in ["sales", "operator1", "manager", "warehouse"]:
     check(f"{u} cannot list providers (403)", call(u, "GET", "/api/assistant/providers")[0], 403)
 check("admin status 200", call("admin", "GET", "/api/assistant/status")[0], 200)

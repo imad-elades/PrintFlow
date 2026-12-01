@@ -1,5 +1,7 @@
 import { NoAccessPage } from './pages/no-access.page';
-import { Routes, CanActivateFn, Router } from '@angular/router';
+import { Routes, CanActivateFn, CanMatchFn, Router } from '@angular/router';
+import { LandingPage } from './public/landing.page';
+import { SignupPage } from './public/signup.page';
 import { inject } from '@angular/core';
 import { AuthService } from './auth.service';
 import { DashboardPage } from './pages/dashboard.page';
@@ -9,7 +11,12 @@ import { OrderDetailPage } from './pages/order-detail.page';
 import { ProductionDetailPage } from './pages/production-detail.page';
 import { WallPage } from './pages/wall.page';
 import { MyTasksPage } from './pages/my-tasks.page';
+import { UsersPage } from './pages/users.page';
 import { AssistantSettingsPage } from './pages/assistant-settings.page';
+import { ShopPage } from './pages/shop.page';
+import { MyOrdersPage } from './pages/my-orders.page';
+import { PaymentsPage } from './pages/payments.page';
+import { TwinPage } from './pages/twin.page';
 import { InspectionNewPage } from './pages/inspection-new.page';
 
 const EMP = ['ADMIN', 'MANAGER', 'SALES', 'PRODUCTION_MANAGER', 'OPERATOR', 'WAREHOUSE', 'QUALITY', 'MAINTENANCE'];
@@ -24,6 +31,13 @@ const roleGuard = (roles: string[]): CanActivateFn => () => {
   return inject(Router).createUrlTree(['/no-access']);
 };
 
+/** A pure customer lands on the shop, not on the back-office dashboard. */
+const customerHome: CanActivateFn = () => {
+  const auth = inject(AuthService);
+  if (auth.loggedIn && auth.hasAny('CUSTOMER') && !auth.hasAny(...EMP)) return inject(Router).createUrlTree(['/shop']);
+  return true;
+};
+
 const status = (key: string) => ({ key, label: 'Statut', badge: true });
 const date = (key: string, label: string) => ({ key, label, date: true });
 
@@ -33,7 +47,7 @@ const LISTS: Record<string, ListConfig> = {
     fields: [{ key: 'customerCode', label: 'Code client', required: true }, { key: 'type', label: 'Type', type: 'select', options: ['BUSINESS', 'INDIVIDUAL'], required: true }, { key: 'displayName', label: 'Nom', required: true }, { key: 'email', label: 'Email' }, { key: 'phone', label: 'Téléphone' }, { key: 'ice', label: 'ICE' }] },
   products: { title: 'Produits', endpoint: '/api/products', search: true, canCreate: ['ADMIN', 'SALES'],
     columns: [{ key: 'reference', label: 'Référence' }, { key: 'name', label: 'Nom' }, { key: 'category', label: 'Catégorie' }, { key: 'basePrice', label: 'Prix de base (MAD)' }, { key: 'active', label: 'Actif' }],
-    fields: [{ key: 'reference', label: 'Référence', required: true }, { key: 'name', label: 'Nom', required: true }, { key: 'category', label: 'Catégorie', type: 'select', options: ['TSHIRT', 'HOODIE', 'POLO', 'WORKWEAR'], required: true }, { key: 'basePrice', label: 'Prix de base', type: 'number', required: true }] },
+    fields: [{ key: 'reference', label: 'Référence', required: true }, { key: 'name', label: 'Nom', required: true }, { key: 'category', label: 'Catégorie', type: 'select', options: ['TSHIRT', 'HOODIE', 'POLO', 'WORKWEAR', 'CAP', 'TOTE', 'FABRIC'], required: true }, { key: 'basePrice', label: 'Prix de base', type: 'number', required: true }] },
   variants: { title: 'Variantes', endpoint: '/api/product-variants', search: true, canCreate: ['ADMIN', 'SALES'],
     columns: [{ key: 'sku', label: 'SKU' }, { key: 'size', label: 'Taille' }, { key: 'color', label: 'Couleur' }, { key: 'extraPrice', label: 'Supplément' }, { key: 'productId', label: 'Produit (id)' }],
     fields: [{ key: 'productId', label: 'Produit', type: 'ref', refEndpoint: '/api/products', refLabel: 'name', required: true }, { key: 'sku', label: 'SKU', required: true }, { key: 'size', label: 'Taille', required: true }, { key: 'color', label: 'Couleur', required: true }, { key: 'extraPrice', label: 'Supplément', type: 'number' }] },
@@ -84,9 +98,16 @@ const listRoute = (path: string, key: string, roles: string[]) => ({
   path, component: ListPage, data: { config: LISTS[key] }, canActivate: [roleGuard(roles)],
 });
 
+/** Visitors who are not signed in only see the public pages. */
+const anonymous: CanMatchFn = () => !inject(AuthService).loggedIn;
+
 export const routes: Routes = [
+  { path: '', pathMatch: 'full', canMatch: [anonymous], component: LandingPage },
+  { path: 'inscription', canMatch: [anonymous], component: SignupPage },
   { path: 'no-access', component: NoAccessPage },
-  { path: '', component: DashboardPage, canActivate: [roleGuard(EMP)] },
+  { path: '', component: DashboardPage, canActivate: [customerHome, roleGuard(EMP)] },
+  { path: 'shop', component: ShopPage, canActivate: [roleGuard(['CUSTOMER', 'ADMIN'])] },
+  { path: 'my-orders', component: MyOrdersPage, canActivate: [roleGuard(['CUSTOMER', 'ADMIN'])] },
   listRoute('customers', 'customers', ['ADMIN', 'MANAGER', 'SALES', 'PRODUCTION_MANAGER']),
   listRoute('products', 'products', EMP),
   listRoute('variants', 'variants', EMP),
@@ -110,11 +131,16 @@ export const routes: Routes = [
   listRoute('inspections', 'inspections', ['ADMIN', 'MANAGER', 'PRODUCTION_MANAGER', 'OPERATOR', 'QUALITY', 'MAINTENANCE']),
   { path: 'quality/new', component: InspectionNewPage, canActivate: [roleGuard(['ADMIN', 'QUALITY'])] },
   listRoute('maintenance', 'maintenance', ['ADMIN', 'MANAGER', 'PRODUCTION_MANAGER', 'OPERATOR', 'QUALITY', 'MAINTENANCE']),
+  { path: 'payments', component: PaymentsPage, canActivate: [roleGuard(['ADMIN', 'MANAGER', 'SALES'])] },
+  { path: 'twin', component: TwinPage, canActivate: [roleGuard(['ADMIN', 'MANAGER', 'PRODUCTION_MANAGER', 'OPERATOR', 'QUALITY', 'MAINTENANCE'])] },
+  { path: 'users', component: UsersPage, canActivate: [roleGuard(['ADMIN'])] },
   { path: 'assistant-settings', component: AssistantSettingsPage, canActivate: [roleGuard(['ADMIN'])] },
   { path: '**', redirectTo: '' },
 ];
 
 export const NAV: { path: string; label: string; roles: string[] }[] = [
+  { path: '/shop', label: 'Boutique', roles: ['CUSTOMER', 'ADMIN'] },
+  { path: '/my-orders', label: 'Mes commandes', roles: ['CUSTOMER', 'ADMIN'] },
   { path: '/', label: 'Tableau de bord', roles: EMP },
   { path: '/customers', label: 'Clients', roles: ['ADMIN', 'MANAGER', 'SALES', 'PRODUCTION_MANAGER'] },
   { path: '/products', label: 'Catalogue', roles: ['ADMIN', 'MANAGER', 'SALES'] },
@@ -126,10 +152,13 @@ export const NAV: { path: string; label: string; roles: string[] }[] = [
   { path: '/stocks', label: 'Stocks', roles: ['ADMIN', 'MANAGER', 'PRODUCTION_MANAGER', 'WAREHOUSE', 'QUALITY'] },
   { path: '/movements', label: 'Mouvements', roles: ['ADMIN', 'MANAGER', 'WAREHOUSE'] },
   { path: '/wall', label: 'Atelier live', roles: ['ADMIN', 'MANAGER', 'PRODUCTION_MANAGER', 'OPERATOR', 'QUALITY', 'MAINTENANCE'] },
+  { path: '/twin', label: 'Jumeau numérique', roles: ['ADMIN', 'MANAGER', 'PRODUCTION_MANAGER', 'OPERATOR', 'QUALITY', 'MAINTENANCE'] },
   { path: '/machines', label: 'Machines', roles: ['ADMIN', 'MANAGER', 'PRODUCTION_MANAGER', 'OPERATOR', 'QUALITY', 'MAINTENANCE'] },
   { path: '/telemetry', label: 'Télémétrie', roles: ['ADMIN', 'MANAGER', 'MAINTENANCE', 'PRODUCTION_MANAGER'] },
   { path: '/inspections', label: 'Qualité', roles: ['ADMIN', 'MANAGER', 'QUALITY', 'PRODUCTION_MANAGER'] },
   { path: '/maintenance', label: 'Maintenance', roles: ['ADMIN', 'MANAGER', 'MAINTENANCE', 'QUALITY', 'PRODUCTION_MANAGER', 'OPERATOR'] },
+  { path: '/payments', label: 'Paiements', roles: ['ADMIN', 'MANAGER', 'SALES'] },
+  { path: '/users', label: 'Utilisateurs', roles: ['ADMIN'] },
   { path: '/assistant-settings', label: 'Assistant IA', roles: ['ADMIN'] },
   { path: '/incidents', label: 'Incidents', roles: ['ADMIN', 'MANAGER', 'PRODUCTION_MANAGER', 'OPERATOR', 'QUALITY'] },
 ];

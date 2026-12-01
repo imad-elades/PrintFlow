@@ -1,0 +1,35 @@
+package com.printflow.gateway;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.reactive.AutoConfigureWebTestClient;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.web.reactive.server.WebTestClient;
+
+/** Edge rules: public paths, protected API, the signed provider callbacks stay reachable. */
+@SpringBootTest
+@AutoConfigureWebTestClient
+@ActiveProfiles("test")
+class GatewayEdgeTest {
+    @Autowired WebTestClient web;
+
+    @Test void apiNeedsAToken() {
+        web.get().uri("/api/orders").exchange().expectStatus().isUnauthorized();
+        web.get().uri("/api/admin/users").exchange().expectStatus().isUnauthorized();
+        web.get().uri("/api/payments").exchange().expectStatus().isUnauthorized();
+    }
+
+    @Test void healthIsPublic() {
+        web.get().uri("/actuator/health").exchange().expectStatus().is2xxSuccessful();
+    }
+
+    @Test void providerCallbacksAreNotBlockedByTheGateway() {
+        // permitAll at the edge: the payment service checks the signature. Without a running payment service the answer is a gateway error, never 401.
+        web.post().uri("/api/payments/webhook").exchange().expectStatus().value(s -> org.junit.jupiter.api.Assertions.assertNotEquals(401, (int) s));
+    }
+
+    @Test void spaRoutesServeTheApp() {
+        web.get().uri("/").exchange().expectStatus().isOk();
+    }
+}

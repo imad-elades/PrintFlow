@@ -23,10 +23,25 @@ export class AuthService {
     };
     this.oauth.configure(auth);
     this.oauth.setupAutomaticSilentRefresh();
-    await this.oauth.loadDiscoveryDocumentAndLogin();
+    // Public pages (landing "/" and "/inscription") open without signing in; every other URL needs a session.
+    const publicPath = ['/', '/inscription'].includes(window.location.pathname);
+    try {
+      await this.oauth.loadDiscoveryDocument();
+      await this.oauth.tryLoginCodeFlow();
+    } catch (e) {
+      if (publicPath) { this.offline = true; return; }     // identity server unreachable: the public pages still work
+      throw e;
+    }
+    if (this.oauth.hasValidAccessToken()) return;
+    if (publicPath) return;
+    this.oauth.initCodeFlow();
     // The browser is being redirected to Keycloak: never start the app (router, guards) without a token.
-    if (!this.oauth.hasValidAccessToken()) await new Promise<void>(() => {});
+    await new Promise<void>(() => {});
   }
+
+  offline = false;
+  /** Start the Keycloak login (Authorization Code + PKCE). */
+  login(): void { this.oauth.initCodeFlow(); }
 
   get token(): string { return this.oauth.getAccessToken(); }
   get loggedIn(): boolean { return this.oauth.hasValidAccessToken(); }

@@ -26,11 +26,18 @@ mats = [("TSHIRT-WHT-M", "T-shirt blanc M", "BLANK_GARMENT", "pcs", 50, 800), ("
 for sku, name, cat, unit, mn, qty in mats:
     m = post("warehouse", "/api/materials", {"sku": sku, "name": name, "category": cat, "unit": unit, "minThreshold": mn})
     if m: post("warehouse", "/api/stock-movements", {"materialId": m["id"], "type": "RECEIPT", "quantity": qty, "reason": "Opening stock"})
-for ref, name, cat, price in [("TS-180", "T-shirt coton 180g", "TSHIRT", 45), ("HD-320", "Hoodie 320g", "HOODIE", 120), ("PL-220", "Polo piquet 220g", "POLO", 70), ("WW-240", "Veste de travail 240g", "WORKWEAR", 150)]:
+CATALOG = [("TS-180", "T-shirt coton 180g", "TSHIRT", 45, ("S", "M", "L", "XL"), ("Blanc", "Noir", "Bleu", "Rouge", "Gris")),
+           ("HD-320", "Hoodie 320g", "HOODIE", 120, ("S", "M", "L", "XL"), ("Blanc", "Noir", "Marine", "Gris")),
+           ("PL-220", "Polo piquet 220g", "POLO", 70, ("S", "M", "L", "XL"), ("Blanc", "Noir", "Marine", "Rouge")),
+           ("WW-240", "Veste de travail 240g", "WORKWEAR", 150, ("M", "L", "XL"), ("Marine", "Noir", "Orange")),
+           ("CP-100", "Casquette coton", "CAP", 30, ("Unique",), ("Noir", "Blanc", "Marine", "Rouge", "Beige")),
+           ("TB-140", "Tote bag coton 140g", "TOTE", 25, ("Unique",), ("Beige", "Noir", "Blanc")),
+           ("FB-150", "Tissu coton imprime au metre", "FABRIC", 60, ("1m", "5m", "10m"), ("Blanc", "Beige"))]
+for ref, name, cat, price, sizes, colors in CATALOG:
     p = post("sales", "/api/products", {"reference": ref, "name": name, "category": cat, "basePrice": price})
     if p:
-        for size in ("S", "M", "L", "XL"):
-            for color in ("Blanc", "Noir"):
+        for size in sizes:
+            for color in colors:
                 post("sales", "/api/product-variants", {"productId": p["id"], "sku": f"{ref}-{size}-{color[:3].upper()}", "size": size, "color": color, "extraPrice": 3 if size == "XL" else 0})
 post("sales", "/api/customers", {"customerCode": "C-DEMO", "type": "BUSINESS", "displayName": "Demo Textile SARL", "email": "customer@printflow.test", "ice": "001234567000089"})
 print("Seed done.")

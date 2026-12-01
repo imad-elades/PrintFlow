@@ -18,5 +18,6 @@ create printflow_production printflow_production "${PRODUCTION_DB_PASSWORD}"
 create printflow_inventory  printflow_inventory  "${INVENTORY_DB_PASSWORD}"
 create printflow_iotquality printflow_iotquality "${IOTQUALITY_DB_PASSWORD}"
 create printflow_assistant printflow_assistant "${ASSISTANT_DB_PASSWORD}"
+create printflow_payment    printflow_payment    "${PAYMENT_DB_PASSWORD}"
 # Keycloak database
 create printflow_keycloak   printflow_keycloak   "${KEYCLOAK_DB_PASSWORD}"

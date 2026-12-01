@@ -1,0 +1,5 @@
+/* Account console (keycloak.v3, React): colour tokens only, structure left to Keycloak. */
+:root { --pf-accent:#d9480f; }
+.pf-v5-c-page__header, .pf-c-page__header { background:#1f1b16 !important; }
+.pf-v5-c-button.pf-m-primary, .pf-c-button.pf-m-primary { background:var(--pf-accent) !important; }
+a { color:var(--pf-accent); }

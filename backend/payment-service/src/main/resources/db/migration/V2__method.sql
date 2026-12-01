@@ -1,0 +1,3 @@
+ALTER TABLE payments ADD COLUMN method VARCHAR(20);
+UPDATE payments SET method = 'TEST_CARD' WHERE method IS NULL;
+ALTER TABLE payments ALTER COLUMN method SET NOT NULL;

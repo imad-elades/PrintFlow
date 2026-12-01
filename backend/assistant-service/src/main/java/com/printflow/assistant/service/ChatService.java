@@ -27,12 +27,12 @@ public class ChatService {
     private final ProviderService providers;
     private final ContextBuilder ctx;
     private final LlmClient llm;
-    private final AuditRepository audit;
+    private final AuditRepository audit; private final BuiltinAssistant builtin;
     private final int perMinute;
     private final Map<String, Deque<Long>> hits = new ConcurrentHashMap<>();
 
-    public ChatService(ProviderService providers, ContextBuilder ctx, LlmClient llm, AuditRepository audit, @Value("${assistant.rate-limit-per-minute:20}") int perMinute) {
-        this.providers = providers; this.ctx = ctx; this.llm = llm; this.audit = audit; this.perMinute = perMinute;
+    public ChatService(ProviderService providers, ContextBuilder ctx, LlmClient llm, AuditRepository audit, BuiltinAssistant builtin, @Value("${assistant.rate-limit-per-minute:20}") int perMinute) {
+        this.providers = providers; this.ctx = ctx; this.llm = llm; this.audit = audit; this.builtin = builtin; this.perMinute = perMinute;
     }
 
     public Status status() {
@@ -49,10 +49,21 @@ public class ChatService {
         }
     }
 
+    /** Tells the model who is asking so answers fit the role; the model must not suggest actions this role cannot do. */
+    private String roleBlock() {
+        return "CALLER ROLES: " + String.join(", ", CurrentUser.roles()) + ". Tailor the answer to these roles and only mention screens and actions they can use; if the question needs another role, say which role to ask.\n\n";
+    }
+
     public ChatResponse chat(ChatRequest r) {
         String user = CurrentUser.username();
         rateLimit(user);
-        LlmProvider p = providers.active().orElseThrow(() -> new ConflictException("The assistant is not configured yet. An administrator must add a model in Assistant settings."));
+        Optional<LlmProvider> active = providers.active();
+        if (active.isEmpty()) {
+            var a = builtin.answer(r.message());
+            audit.save(new AuditEntry(user, BuiltinAssistant.NAME, 0, "OK", r.message().length()));
+            return new ChatResponse(a.text(), BuiltinAssistant.NAME, BuiltinAssistant.MODEL, a.sources(), 0);
+        }
+        LlmProvider p = active.get();
         ContextBuilder.Built built = ctx.build(r.message(), r.screen());
         List<ChatMessage> msgs = new ArrayList<>();
         if (r.history() != null) for (TurnDto t : r.history()) msgs.add(new ChatMessage(t.role(), t.content()));
@@ -61,7 +72,7 @@ public class ChatService {
         while (!msgs.isEmpty() && "assistant".equals(msgs.get(0).role())) msgs.remove(0);
         long t0 = System.currentTimeMillis();
         try {
-            String a = llm.chat(providers.target(p), SYSTEM + built.text(), msgs);
+            String a = llm.chat(providers.target(p), SYSTEM + roleBlock() + built.text(), msgs);
             long ms = System.currentTimeMillis() - t0;
             audit.save(new AuditEntry(user, p.getName(), ms, "OK", r.message().length()));
             return new ChatResponse(a, p.getName(), p.getModel(), built.sources(), ms);

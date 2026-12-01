@@ -85,4 +85,17 @@ class CustomerApiTest {
         mvc.perform(get("/api/customers/me").with(as("CUSTOMER"))).andExpect(status().isOk()).andExpect(jsonPath("$.customerCode").value("C-ME"));
         mvc.perform(get("/api/customers").with(as("CUSTOMER"))).andExpect(status().isForbidden());
     }
+
+    @Test void userAdminIsAdminOnly() throws Exception {
+        mvc.perform(get("/api/admin/users")).andExpect(status().isUnauthorized());
+        for (String r : new String[]{"MANAGER", "SALES", "OPERATOR", "CUSTOMER"})
+            mvc.perform(get("/api/admin/users").with(as(r))).andExpect(status().isForbidden());
+        mvc.perform(post("/api/admin/users").with(as("SALES")).contentType(MediaType.APPLICATION_JSON).content("{}")).andExpect(status().isForbidden());
+    }
+
+    @Test void userAdminValidatesInputBeforeCallingKeycloak() throws Exception {
+        mvc.perform(post("/api/admin/users").with(as("ADMIN")).contentType(MediaType.APPLICATION_JSON).content("{\"username\":\"x\",\"email\":\"a@b.co\",\"roles\":[\"ROLE_SALES\"]}")).andExpect(status().isBadRequest());
+        mvc.perform(post("/api/admin/users").with(as("ADMIN")).contentType(MediaType.APPLICATION_JSON).content("{\"username\":\"karim.b\",\"email\":\"bad\",\"roles\":[\"ROLE_SALES\"]}")).andExpect(status().isBadRequest());
+        mvc.perform(post("/api/admin/users").with(as("ADMIN")).contentType(MediaType.APPLICATION_JSON).content("{\"username\":\"karim.b\",\"email\":\"k@b.co\",\"roles\":[\"ROLE_SERVICE\"]}")).andExpect(status().isBadRequest());
+    }
 }

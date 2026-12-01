@@ -50,6 +50,17 @@ class IotQualityTest {
         return call("/api/machines", "MAINTENANCE", Map.of("code", code, "name", "Machine " + code, "type", "DTF"), 201).get("id").asText();
     }
 
+    @Test void telemetryMetricsAreStoredCleanedAndReturned() throws Exception {
+        String id = machine("M-DTF-77");
+        String topic = "printflow/machines/M-DTF-77/telemetry";
+        assertThat(ingest.ingest(topic, "{\"status\":\"RUNNING\",\"temperature\":55.0,\"counter\":5,\"metrics\":{\"inkC\":81.5,\"powerKw\":1.25,\"bad name!\":3,\"text\":\"x\"}}")).isTrue();
+        JsonNode t = json.readTree(mvc.perform(get("/api/machines/" + id + "/telemetry/latest").with(as("OPERATOR"))).andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        assertThat(t.get("metrics").get("inkC").asDouble()).isEqualTo(81.5);
+        assertThat(t.get("metrics").get("powerKw").asDouble()).isEqualTo(1.25);
+        assertThat(t.get("metrics").has("bad name!")).isFalse();
+        assertThat(t.get("metrics").size()).isEqualTo(2);
+    }
+
     @Test void security() throws Exception {
         mvc.perform(get("/api/machines")).andExpect(status().isUnauthorized());
         mvc.perform(get("/api/machines").with(as("SALES"))).andExpect(status().isForbidden());

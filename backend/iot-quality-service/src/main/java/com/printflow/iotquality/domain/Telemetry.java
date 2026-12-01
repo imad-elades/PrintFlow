@@ -33,6 +33,9 @@ public class Telemetry {
     @Column(name = "cycle_time_seconds")
     private Double cycleTimeSeconds;
 
+    @Column(name = "metrics", columnDefinition = "text")
+    private String metrics;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
@@ -59,6 +62,8 @@ public class Telemetry {
     public void setCounter(Long counter) { this.counter = counter; }
     public Double getSpeed() { return speed; }
     public void setSpeed(Double speed) { this.speed = speed; }
+    public String getMetrics() { return metrics; }
+    public void setMetrics(String metrics) { this.metrics = metrics; }
     public Double getCycleTimeSeconds() { return cycleTimeSeconds; }
     public void setCycleTimeSeconds(Double cycleTimeSeconds) { this.cycleTimeSeconds = cycleTimeSeconds; }
 }

@@ -4,11 +4,12 @@ import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { AuthService } from './auth.service';
 import { NAV } from './routes';
 import { AssistantChat } from './pages/assistant-chat';
+import { ThemeToggleComponent } from './public/theme-toggle.component';
 
 @Component({
   selector: 'pf-root',
   standalone: true,
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, AssistantChat],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, AssistantChat, ThemeToggleComponent],
   styles: [`
     .kbtn { position:fixed; right:18px; bottom:16px; font:12px 'IBM Plex Sans',sans-serif; padding:6px 10px; z-index:5; }
     .veil { position:fixed; inset:0; background:#1c243066; z-index:20; }
@@ -19,6 +20,7 @@ import { AssistantChat } from './pages/assistant-chat';
     .pal li.on { background:var(--accent-weak); color:var(--accent); } .pal code { opacity:.6; font-size:12px; } .pal li.none { cursor:default; opacity:.6; }
   `],
   template: `
+    @if (!auth.loggedIn) { <router-outlet /> } @else {
     <div class="shell">
       <aside class="rail">
         <div class="brand"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="16" height="7" rx="1.5"/><path d="M7 10v4h10v-4"/><rect x="7" y="14" width="10" height="7" rx="1"/></svg>PrintFlow</div>
@@ -29,6 +31,7 @@ import { AssistantChat } from './pages/assistant-chat';
         </nav>
         <div class="who">
                     <span>{{ auth.username }}</span>
+          <pf-theme-toggle />
           <button class="secondary" (click)="auth.logout()">Déconnexion</button>
         </div>
       </aside>
@@ -47,6 +50,7 @@ import { AssistantChat } from './pages/assistant-chat';
         </div>
       }
     </div>
+    }
   `,
 })
 export class AppComponent {

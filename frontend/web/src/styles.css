@@ -1,3 +1,5 @@
+@import '@fontsource-variable/inter';
+@import '@fontsource/fraunces/600.css';
 @import '@fontsource/ibm-plex-sans/400.css';
 @import '@fontsource/ibm-plex-sans/600.css';
 @import '@fontsource/ibm-plex-mono/500.css';
@@ -66,3 +68,47 @@ label { display:block; font:600 12px 'IBM Plex Sans',sans-serif; color:var(--tex
 }
 @media (max-width:820px) { .kbtn { display:none !important; } .fab { bottom:16px !important; } }
 h3 { margin-top:24px; }
+
+/* ===== PrintFlow v4 visual system: paper and ink, one warm accent, serif display, soft depth ===== */
+:root { --bg:#f6f2eb; --surface:#fffdf9; --surface2:#f0eadf; --text:#1f1b16; --text2:#6b6258; --line:#e5ddcf; --line2:#d3c9b8;
+  --accent:#d9480f; --accent-weak:#fde8dc; --ok:#2f7d4f; --ok-bg:#e4f1e8; --bad:#b3261e; --bad-bg:#fbe5e2; --warn:#8a5a00; --warn-bg:#fbefd0;
+  --ink:#1f1b16; --radius:10px; --shadow:0 1px 2px #1f1b160d, 0 6px 20px #1f1b160a; }
+body, button, input, select, textarea, h2, h3, th, label, .kpi b, .brand, .badge { font-family:'Inter Variable','Inter','IBM Plex Sans',system-ui,sans-serif !important; }
+h1 { font-family:'Fraunces',Georgia,serif !important; font-weight:600; font-size:30px; letter-spacing:-.015em; }
+aside.rail { background:var(--ink); border-right:0; }
+.brand { color:#fffdf9; } .brand svg { stroke:#ffb199; }
+aside.rail nav a { color:#c9c0b2; transition:background .15s, color .15s, padding-left .15s; } aside.rail nav a:hover { background:#ffffff14; color:#fff; padding-left:14px; }
+aside.rail nav a.active { background:#ffffff1f; color:#fff; box-shadow:inset 3px 0 0 var(--accent); }
+.who { border-top-color:#ffffff22; color:#c9c0b2; } .who button.secondary { background:transparent; color:#fffdf9; border-color:#ffffff33; }
+.card, table { box-shadow:var(--shadow); border-radius:var(--radius); } table { overflow:hidden; border-collapse:separate; border-spacing:0; }
+tbody tr { transition:background .12s; } tbody tr:hover { background:#fbf6ec; }
+th { background:var(--surface2); }
+button:hover:not(:disabled) { background:#b83c08; } button:active:not(:disabled) { transform:scale(.97); }
+button, .btn { transition:background .15s, transform .1s, box-shadow .15s; box-shadow:0 1px 0 #00000014; }
+button.secondary { box-shadow:none; }
+input:focus, select:focus, textarea:focus { border-color:var(--accent); outline:3px solid var(--accent-weak); }
+.badge { border-radius:999px; }
+.card, tbody tr, .grid > * { animation:rise .35s cubic-bezier(.2,.7,.2,1) both; } tbody tr:nth-child(2) { animation-delay:.03s } tbody tr:nth-child(3) { animation-delay:.06s } tbody tr:nth-child(4) { animation-delay:.09s } tbody tr:nth-child(5) { animation-delay:.12s }
+main > * { animation:rise .3s cubic-bezier(.2,.7,.2,1) both; }
+@keyframes rise { from { opacity:0; transform:translateY(10px); } }
+.skeleton { background:linear-gradient(90deg,var(--surface2),var(--surface),var(--surface2)); background-size:200% 100%; }
+@media (max-width:820px) { aside.rail { background:var(--ink); } .who { color:#fffdf9; } h1 { font-size:24px; } }
+
+/* ===== Thème sombre (manuel via data-theme, ou automatique avec le réglage du système) ===== */
+:root { --on-accent:#fff; color-scheme:light; }
+:root[data-theme="dark"] {
+  --bg:#15120e; --surface:#1e1a15; --surface2:#2a251e; --text:#f2ede4; --text2:#a99f90; --line:#363029; --line2:#4a4338;
+  --accent:#e8590c; --accent-weak:#3b2416; --ok:#62c48d; --ok-bg:#17301f; --bad:#ff8077; --bad-bg:#3b1c1a; --warn:#e6b84a; --warn-bg:#352a10;
+  --ink:#0e0c09; --shadow:0 1px 2px #0006, 0 6px 20px #0004; color-scheme:dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]):not([data-theme="dark"]) {
+    --bg:#15120e; --surface:#1e1a15; --surface2:#2a251e; --text:#f2ede4; --text2:#a99f90; --line:#363029; --line2:#4a4338;
+    --accent:#e8590c; --accent-weak:#3b2416; --ok:#62c48d; --ok-bg:#17301f; --bad:#ff8077; --bad-bg:#3b1c1a; --warn:#e6b84a; --warn-bg:#352a10;
+    --ink:#0e0c09; --shadow:0 1px 2px #0006, 0 6px 20px #0004; color-scheme:dark;
+  }
+}
+tbody tr:hover { background:color-mix(in srgb, var(--accent) 7%, var(--surface)); }
+.error { color:var(--bad); border-color:color-mix(in srgb, var(--bad) 40%, transparent); }
+.info { border-color:color-mix(in srgb, var(--accent) 30%, transparent); }
+.badge.ok, .badge.bad, .badge.warn { border-color:color-mix(in srgb, currentColor 35%, transparent); }

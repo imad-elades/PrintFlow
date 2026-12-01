@@ -53,6 +53,9 @@ printflow:
     token-uri: ${KEYCLOAK_TOKEN_URI:http://localhost:9080/realms/PRINTFLOW/protocol/openid-connect/token}
     service-client-id: ${SERVICE_CLIENT_ID:printflow-services}
     service-client-secret: ${SERVICE_CLIENT_SECRET:}
+  keycloak:
+    admin-url: ${KEYCLOAK_ADMIN_URL:http://localhost:9080}
+    realm: ${KEYCLOAK_REALM:PRINTFLOW}
   http:
     connect-timeout-ms: ${HTTP_CONNECT_TIMEOUT_MS:2000}
     read-timeout-ms: ${HTTP_READ_TIMEOUT_MS:6000}

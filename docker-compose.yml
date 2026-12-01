@@ -1,6 +1,6 @@
 # PrintFlow local environment.
 #   docker compose up -d                       -> dependencies only (PostgreSQL, Keycloak, Mosquitto)
-#   docker compose --profile apps up -d --build -> + gateway and the 6 microservices (jars must be built: ./scripts/build-all.sh)
+#   docker compose --profile apps up -d --build -> + gateway and the 8 microservices (jars must be built: ./scripts/build-all.sh)
 #   docker compose --profile phase2 up -d      -> + RabbitMQ (phase 2, not used by the MVP)
 #   docker compose --profile sim up -d         -> + IoT simulator container
 # Image tags are pinned (no :latest).
@@ -17,6 +17,7 @@ x-service: &service
     KEYCLOAK_JWK_SET_URI: http://keycloak:8080/realms/PRINTFLOW/protocol/openid-connect/certs
     KEYCLOAK_AUDIENCE: printflow-api
     KEYCLOAK_TOKEN_URI: http://keycloak:8080/realms/PRINTFLOW/protocol/openid-connect/token
+    KEYCLOAK_ADMIN_URL: http://keycloak:8080
     SERVICE_CLIENT_SECRET: ${SERVICE_CLIENT_SECRET:?set in .env}
 
 services:
@@ -33,6 +34,7 @@ services:
       IOTQUALITY_DB_PASSWORD: ${IOTQUALITY_DB_PASSWORD:?}
       KEYCLOAK_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:?}
       ASSISTANT_DB_PASSWORD: ${ASSISTANT_DB_PASSWORD:?}
+      PAYMENT_DB_PASSWORD: ${PAYMENT_DB_PASSWORD:?}
     # host port is configurable: a local PostgreSQL on Windows often already uses 5432
     ports: ["127.0.0.1:${POSTGRES_HOST_PORT:-5433}:5432"]
     volumes:
@@ -59,6 +61,7 @@ services:
     ports: ["9080:8080"]
     volumes:
       - ./infrastructure/keycloak/printflow-realm.json:/opt/keycloak/data/import/printflow-realm.json:ro
+      - ./infrastructure/keycloak/themes/printflow:/opt/keycloak/themes/printflow:ro
     depends_on:
       postgres: { condition: service_healthy }
     healthcheck:
@@ -109,6 +112,8 @@ services:
       INVENTORY_SERVICE_URL: http://inventory-service:8085
       IOT_QUALITY_SERVICE_URL: http://iot-quality-service:8086
       ASSISTANT_SERVICE_URL: http://assistant-service:8088
+      PAYMENT_SERVICE_URL: http://payment-service:8090
+      TWIN_SERVICE_URL: http://digital-twin-service:8089
 
   customer-service:
     <<: *service
@@ -201,6 +206,50 @@ services:
       PRODUCTION_SERVICE_URL: http://production-service:8084
       INVENTORY_SERVICE_URL: http://inventory-service:8085
       IOT_QUALITY_SERVICE_URL: http://iot-quality-service:8086
+
+  digital-twin-service:
+    <<: *service
+    profiles: ["apps"]
+    build: ./backend/digital-twin-service
+    ports: ["8089:8089"]
+    environment:
+      <<: *service-env
+      IOT_SERVICE_URL: http://iot-quality-service:8086
+      PRODUCTION_SERVICE_URL: http://production-service:8084
+
+  payment-service:
+    <<: *service
+    profiles: ["apps"]
+    build: ./backend/payment-service
+    ports: ["8090:8090"]
+    environment:
+      <<: *service-env
+      PAYMENT_DB_URL: jdbc:postgresql://postgres:5432/printflow_payment
+      PAYMENT_DB_USER: printflow_payment
+      PAYMENT_DB_PASSWORD: ${PAYMENT_DB_PASSWORD:?}
+      PAYMENT_MODE: ${PAYMENT_MODE:-test}
+      PAYMENT_WEBHOOK_SECRET: ${PAYMENT_WEBHOOK_SECRET:?}
+      PAYMENT_METHODS: ${PAYMENT_METHODS:-TEST_CARD,COD,BANK_TRANSFER}
+      TRANSFER_RIB: ${TRANSFER_RIB:-}
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost:8080}
+      YOUCANPAY_PRIVATE_KEY: ${YOUCANPAY_PRIVATE_KEY:-}
+      YOUCANPAY_PUBLIC_KEY: ${YOUCANPAY_PUBLIC_KEY:-}
+      YOUCANPAY_SANDBOX: ${YOUCANPAY_SANDBOX:-true}
+      PAYPAL_CLIENT_ID: ${PAYPAL_CLIENT_ID:-}
+      PAYPAL_CLIENT_SECRET: ${PAYPAL_CLIENT_SECRET:-}
+      PAYPAL_CURRENCY: ${PAYPAL_CURRENCY:-EUR}
+      PAYPAL_MAD_RATE: ${PAYPAL_MAD_RATE:-0.0930}
+      CMI_CLIENT_ID: ${CMI_CLIENT_ID:-}
+      CMI_STORE_KEY: ${CMI_STORE_KEY:-}
+      SMTP_HOST: ${SMTP_HOST:-localhost}
+      SMTP_PORT: ${SMTP_PORT:-1025}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_AUTH: ${SMTP_AUTH:-false}
+      SMTP_STARTTLS: ${SMTP_STARTTLS:-false}
+      SMTP_FROM: ${SMTP_FROM:-PrintFlow <no-reply@printflow.local>}
+      ORDER_SERVICE_URL: http://order-service:8083
+      CUSTOMER_SERVICE_URL: http://customer-service:8081
 
   iot-simulator:
     profiles: ["sim"]

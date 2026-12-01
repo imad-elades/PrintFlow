@@ -13,6 +13,6 @@ public final class Requests {
     public record Inspection(@NotNull UUID productionOrderId, UUID orderId, UUID operationId, @NotNull @Positive Integer inspectedQuantity,
                              @NotNull @PositiveOrZero Integer defectQuantity, @NotNull InspectionResult result, String comments, List<@Valid DefectIn> defects) {}
     public record InspectionOutcome(QualityInspectionDto inspection, boolean orderUpdated) {}
-    public record TelemetryIn(@NotNull UUID machineId, Instant recordedAt, @NotNull MachineStatus status, Double temperature, Long counter, Double speed, Double cycleTimeSeconds) {}
+    public record TelemetryIn(@NotNull UUID machineId, Instant recordedAt, @NotNull MachineStatus status, Double temperature, Long counter, Double speed, Double cycleTimeSeconds, java.util.Map<String, Double> metrics) {}
     public record Kpis(long inspectedTotal, long defectTotal, double conformityRate, double rejectRate, java.util.Map<String, Long> machinesByStatus, long openMaintenance) {}
 }

@@ -36,6 +36,9 @@ public class OrderController {
     public Map<String, Long> stats() { return svc.stats(); }
 
     /** Customer portal / mobile client: the caller's own orders. */
+    @PostMapping("/mine") @ResponseStatus(HttpStatus.CREATED) @PreAuthorize("hasAnyAuthority('ROLE_CUSTOMER')")
+    public OrderDetail createMine(@Valid @RequestBody CreateMyOrder req) { return svc.createForMe(req); }
+
     @GetMapping("/mine") @PreAuthorize("hasAnyAuthority('ROLE_CUSTOMER','ROLE_ADMIN')")
     public Page<SalesOrderDto> mine(@PageableDefault(size = 20, sort = "createdAt", direction = Sort.Direction.DESC) Pageable p) { return svc.mine(p); }
 

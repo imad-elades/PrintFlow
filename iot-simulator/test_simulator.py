@@ -8,6 +8,25 @@ def run(seed):
 
 
 class SimulatorTest(unittest.TestCase):
+    def test_metrics_channels_per_type(self):
+        seen = {}
+        for topic, payload in run(3):
+            p = json.loads(payload); seen[p["machineCode"]] = p["metrics"]
+            m = p["metrics"]
+            for k in ("powerKw", "energyKwh", "runtimeH", "goodCount", "rejectCount", "vibrationMms"):
+                self.assertIn(k, m)
+            self.assertTrue(all(isinstance(v, (int, float)) for v in m.values()))
+        for k in ("inkC", "inkM", "inkY", "inkK", "inkW", "filmRemainingM", "wasteTankPct"): self.assertIn(k, seen["M-DTF-01"])
+        self.assertIn("pressureBar", seen["M-PRESS-01"]); self.assertIn("fanRpm", seen["M-DRY-01"]); self.assertIn("beltSpeedMpm", seen["M-DRY-01"])
+
+    def test_energy_and_ink_behaviour(self):
+        last = {}
+        for _, payload in run(5):
+            p = json.loads(payload); m = p["metrics"]; c = p["machineCode"]
+            if c in last: self.assertGreaterEqual(m["energyKwh"], last[c]["energyKwh"])
+            self.assertTrue(0 <= m.get("inkW", 0) <= 100)
+            last[c] = m
+
     def test_payload_contract(self):
         rows = run(1)
         self.assertEqual(len(rows), 30 * 4)
