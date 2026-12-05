@@ -36,6 +36,11 @@ class GatewayEdgeTest {
     }
 
     @Test void spaRoutesServeTheApp() {
-        web.get().uri("/").exchange().expectStatus().isOk();
+        web.get().uri("/").exchange()
+            .expectStatus().isOk()
+            .expectHeader().exists("Content-Security-Policy")
+            .expectHeader().valueEquals("X-Content-Type-Options", "nosniff")
+            .expectHeader().valueEquals("X-Frame-Options", "SAMEORIGIN")
+            .expectHeader().valueEquals("Referrer-Policy", "strict-origin-when-cross-origin");
     }
 }

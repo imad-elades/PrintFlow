@@ -1,11 +1,14 @@
 package com.printflow.gateway;
 
+import java.time.Duration;
 import java.util.*;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.config.annotation.web.reactive.EnableWebFluxSecurity;
 import org.springframework.security.config.web.server.ServerHttpSecurity;
+import org.springframework.security.web.server.header.ReferrerPolicyServerHttpHeadersWriter.ReferrerPolicy;
+import org.springframework.security.web.server.header.XFrameOptionsServerHttpHeadersWriter.Mode;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -29,6 +32,21 @@ public class SecurityConfig {
     SecurityWebFilterChain chain(ServerHttpSecurity http) {
         return http.csrf(ServerHttpSecurity.CsrfSpec::disable)
             .cors(c -> {})
+            .headers(h -> h
+                .contentSecurityPolicy(csp -> csp.policyDirectives(
+                    "default-src 'self'; "
+                    + "script-src 'self' https://youcanpay.com; "
+                    + "style-src 'self' 'unsafe-inline'; "
+                    + "img-src 'self' data: blob:; "
+                    + "font-src 'self' data:; "
+                    + "connect-src 'self' http://localhost:9080 http://localhost:8080 http://localhost:8087 ws: wss: https:; "
+                    + "frame-src 'self' https://app.powerbi.com https://youcanpay.com https://www.paypal.com https://www.sandbox.paypal.com; "
+                    + "frame-ancestors 'self'; "
+                    + "form-action 'self' https://testpayment.cmi.co.ma https://payment.cmi.co.ma; "
+                    + "base-uri 'self'"))
+                .frameOptions(f -> f.mode(Mode.SAMEORIGIN))
+                .referrerPolicy(r -> r.policy(ReferrerPolicy.STRICT_ORIGIN_WHEN_CROSS_ORIGIN))
+                .hsts(s -> s.maxAge(Duration.ofDays(365)).includeSubdomains(true)))
             .authorizeExchange(a -> a
                 .pathMatchers("/actuator/health/**", "/actuator/info", "/fallback/**").permitAll()
                 // Payment provider webhooks/callbacks are anonymous by design: each one authenticates with its own signature (HMAC).
