@@ -65,4 +65,8 @@ class PaymentApiTest {
         mvc.perform(post("/api/payments/callback/cmi").contentType(MediaType.APPLICATION_FORM_URLENCODED).content("oid=" + id + "&amount=10.00&HASH=zz"))
             .andExpect(status().is(org.hamcrest.Matchers.anyOf(org.hamcrest.Matchers.is(401), org.hamcrest.Matchers.is(503))));
     }
+
+    @Test void actuatorHealthDoesNotFailWhenSmtpIsOffline() throws Exception {
+        mvc.perform(get("/actuator/health")).andExpect(status().isOk());
+    }
 }
