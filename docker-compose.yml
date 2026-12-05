@@ -80,6 +80,8 @@ services:
       KC_ADMIN: ${KC_ADMIN:?}
       KC_ADMIN_PASSWORD: ${KC_ADMIN_PASSWORD:?}
       SERVICE_CLIENT_SECRET: ${SERVICE_CLIENT_SECRET:?set in .env}
+      PRINTFLOW_PROFILE: ${PRINTFLOW_PROFILE:-prod}
+      MOBILE_DIRECT_ACCESS_GRANTS: ${MOBILE_DIRECT_ACCESS_GRANTS:-}
     volumes:
       - ./scripts/keycloak_service_client.py:/init/keycloak_service_client.py:ro
     depends_on:

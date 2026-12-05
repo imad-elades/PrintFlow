@@ -9,9 +9,6 @@ Tokens of this client carry ROLE_SERVICE (hardcoded-role mapper) and the printfl
 import json, os, sys, time, urllib.error, urllib.parse, urllib.request
 
 KC = os.getenv("KEYCLOAK_URL", "http://localhost:9080")
-ADMIN = os.getenv("KC_ADMIN") or sys.exit("KC_ADMIN required")
-PWD = os.getenv("KC_ADMIN_PASSWORD") or sys.exit("KC_ADMIN_PASSWORD required")
-SECRET = os.getenv("SERVICE_CLIENT_SECRET") or sys.exit("SERVICE_CLIENT_SECRET required")
 REALM = "PRINTFLOW"
 
 
@@ -32,6 +29,9 @@ def call(method, path, body=None, token=None, form=False):
 
 
 def main():
+    admin = os.getenv("KC_ADMIN") or sys.exit("KC_ADMIN required")
+    pwd = os.getenv("KC_ADMIN_PASSWORD") or sys.exit("KC_ADMIN_PASSWORD required")
+    secret = os.getenv("SERVICE_CLIENT_SECRET") or sys.exit("SERVICE_CLIENT_SECRET required")
     for _ in range(60):   # wait for Keycloak
         try:
             if urllib.request.urlopen(KC + f"/realms/{REALM}", timeout=3).status == 200:
@@ -39,13 +39,13 @@ def main():
         except Exception:
             time.sleep(3)
     s, t = call("POST", "/realms/master/protocol/openid-connect/token",
-                {"grant_type": "password", "client_id": "admin-cli", "username": ADMIN, "password": PWD}, form=True)
+                {"grant_type": "password", "client_id": "admin-cli", "username": admin, "password": pwd}, form=True)
     assert s == 200, f"admin login failed: {s} {t!r}"
     tok = t["access_token"]
     s, existing = call("GET", f"/admin/realms/{REALM}/clients?clientId=printflow-services", token=tok)
     client = {
         "clientId": "printflow-services", "name": "PrintFlow internal services", "enabled": True, "publicClient": False,
-        "secret": SECRET, "serviceAccountsEnabled": True, "standardFlowEnabled": False, "directAccessGrantsEnabled": False,
+        "secret": secret, "serviceAccountsEnabled": True, "standardFlowEnabled": False, "directAccessGrantsEnabled": False,
         "protocol": "openid-connect", "defaultClientScopes": ["roles", "profile", "email", "printflow-api"],
         "protocolMappers": [{"name": "service-role", "protocol": "openid-connect", "protocolMapper": "oidc-hardcoded-role-mapper",
                              "consentRequired": False, "config": {"role": "ROLE_SERVICE"}}],
@@ -58,6 +58,32 @@ def main():
         assert s == 201, f"create failed {s} {b!r}"
         print("printflow-services created")
     grant_user_admin(tok)
+    sync_mobile_client(tok)
+
+
+def mobile_direct_access_enabled(env=None):
+    """Direct access grants on printflow-mobile are restricted to demo/dev profiles; prod stays PKCE-only."""
+    e = os.environ if env is None else env
+    flag = (e.get("MOBILE_DIRECT_ACCESS_GRANTS") or "").strip().lower()
+    if flag in {"false", "0", "no"}:
+        return False
+    if flag in {"true", "1", "yes"}:
+        return True
+    profile = (e.get("PRINTFLOW_PROFILE") or "prod").strip().lower()
+    return profile in {"demo", "dev"}
+
+
+def sync_mobile_client(tok):
+    enabled = mobile_direct_access_enabled()
+    s, clients = call("GET", f"/admin/realms/{REALM}/clients?clientId=printflow-mobile", token=tok)
+    if s != 200 or not clients:
+        return
+    c = dict(clients[0])
+    c["standardFlowEnabled"] = True
+    if bool(c.get("directAccessGrantsEnabled")) != enabled:
+        c["directAccessGrantsEnabled"] = enabled
+        s, _ = call("PUT", f"/admin/realms/{REALM}/clients/{c['id']}", c, token=tok)
+        print(f"printflow-mobile directAccessGrantsEnabled={enabled}" if s in (200, 204) else f"mobile update failed {s}")
 
 
 def grant_user_admin(tok):
