@@ -23,9 +23,12 @@ public class BearerRelayClient {
         public TransientRemoteException(String msg) { super(msg); }
     }
 
-    @SuppressWarnings("unchecked")
     public Map<String, Object> get(String baseUrl, String path) {
-        String token = CurrentUser.tokenValue();
+        return get(baseUrl, path, CurrentUser.tokenValue());
+    }
+
+    @SuppressWarnings("unchecked")
+    public Map<String, Object> get(String baseUrl, String path, String token) {
         HttpRequest.Builder b = HttpRequest.newBuilder(URI.create(baseUrl + path)).timeout(Duration.ofSeconds(10)).GET()
                 .header("Accept", "application/json");
         if (token != null) b.header("Authorization", "Bearer " + token);

@@ -1,9 +1,14 @@
 package com.printflow.twin.web;
 
 import com.printflow.twin.security.BearerRelayClient;
+import com.printflow.twin.security.CurrentUser;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.*;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -17,9 +22,22 @@ public class TwinController {
     private static final Duration STALE = Duration.ofMinutes(15);
     private final BearerRelayClient relay;
     private final String iot, prod;
+    private final long cacheTtlMs;
+    private final ExecutorService pool = Executors.newFixedThreadPool(6);
+    private final Object cacheLock = new Object();
+    private volatile Map<String, Object> cachedState;
+    private volatile long cachedAtMs;
 
-    public TwinController(BearerRelayClient relay, @Value("${printflow.services.iot-url}") String iot, @Value("${printflow.services.production-url}") String prod) {
-        this.relay = relay; this.iot = iot; this.prod = prod;
+    @Autowired
+    public TwinController(BearerRelayClient relay,
+                          @Value("${printflow.services.iot-url}") String iot,
+                          @Value("${printflow.services.production-url}") String prod,
+                          @Value("${printflow.twin.cache-ms:2000}") long cacheTtlMs) {
+        this.relay = relay; this.iot = iot; this.prod = prod; this.cacheTtlMs = Math.max(0, cacheTtlMs);
+    }
+
+    TwinController(BearerRelayClient relay, String iot, String prod) {
+        this(relay, iot, prod, 2000L);
     }
 
     @SuppressWarnings("unchecked")
@@ -69,9 +87,9 @@ public class TwinController {
     private static Double num(Object o) { return o instanceof Number n ? n.doubleValue() : null; }
 
     /** Latest point per machine; also fills {@code hist} (up to 40 most recent points per machine, oldest first). */
-    private Map<String, Map<String, Object>> latestTelemetry(Map<String, List<Map<String, Object>>> hist) {
+    private Map<String, Map<String, Object>> latestTelemetry(Map<String, Object> page, Map<String, List<Map<String, Object>>> hist) {
         Map<String, Map<String, Object>> latest = new HashMap<>();
-        List<Map<String, Object>> all = new ArrayList<>(content(relay.get(iot, "/api/telemetry?size=500")));
+        List<Map<String, Object>> all = new ArrayList<>(content(page));
         all.sort(Comparator.comparing(t -> String.valueOf(t.get("recordedAt"))));
         for (Map<String, Object> t : all) {
             hist.computeIfAbsent(String.valueOf(t.get("machineId")), k -> new ArrayList<>()).add(t);
@@ -83,10 +101,10 @@ public class TwinController {
     }
 
     /** Backlog = remaining quantity of open production orders; null when production-service is unreachable. */
-    private Long backlog() {
+    private Long computeBacklog(String token) {
         try {
             long sum = 0;
-            for (Map<String, Object> o : content(relay.get(prod, "/api/production-orders?size=200"))) {
+            for (Map<String, Object> o : content(relay.get(prod, "/api/production-orders?size=200", token))) {
                 String st = String.valueOf(o.get("status"));
                 if (st.equals("PLANNED") || st.equals("RELEASED") || st.equals("IN_PROGRESS") || st.equals("PAUSED")) {
                     Double planned = num(o.get("plannedQuantity")), good = num(o.get("goodQuantity"));
@@ -104,9 +122,35 @@ public class TwinController {
 
     @GetMapping("/state") @PreAuthorize(READ)
     public Map<String, Object> state() {
-        List<Map<String, Object>> machines = content(relay.get(iot, "/api/machines?size=100"));
+        long now = System.currentTimeMillis();
+        Map<String, Object> snapshot = cachedState;
+        if (cacheTtlMs > 0 && snapshot != null && (now - cachedAtMs) < cacheTtlMs) {
+            return snapshot;
+        }
+        synchronized (cacheLock) {
+            now = System.currentTimeMillis();
+            if (cacheTtlMs > 0 && cachedState != null && (now - cachedAtMs) < cacheTtlMs) {
+                return cachedState;
+            }
+            Map<String, Object> fresh = buildState();
+            if (cacheTtlMs > 0) {
+                cachedState = fresh;
+                cachedAtMs = System.currentTimeMillis();
+            }
+            return fresh;
+        }
+    }
+
+    private Map<String, Object> buildState() {
+        final String token = CurrentUser.tokenValue();
+        CompletableFuture<List<Map<String, Object>>> machinesFut = CompletableFuture.supplyAsync(() -> content(relay.get(iot, "/api/machines?size=100", token)), pool);
+        CompletableFuture<Map<String, Object>> telPageFut = CompletableFuture.supplyAsync(() -> relay.get(iot, "/api/telemetry?size=500", token), pool);
+        CompletableFuture<Long> backlogFut = CompletableFuture.supplyAsync(() -> computeBacklog(token), pool);
+
+        List<Map<String, Object>> machines = machinesFut.join();
         Map<String, List<Map<String, Object>>> hist = new HashMap<>();
-        Map<String, Map<String, Object>> tel = latestTelemetry(hist);
+        Map<String, Map<String, Object>> tel = latestTelemetry(telPageFut.join(), hist);
+        Long b = backlogFut.join();
         List<Map<String, Object>> out = new ArrayList<>();
         Map<String, Integer> perZone = new HashMap<>();
         double powerKw = 0; double totalRate = 0; int healthSum = 0, running = 0;
@@ -147,7 +191,7 @@ public class TwinController {
         double oeeSum = 0; int oeeN = 0, alarmN = 0;
         for (Map<String, Object> r : out) { @SuppressWarnings("unchecked") Map<String, Object> o = (Map<String, Object>) r.get("oee"); if (o != null) { oeeSum += (Double) o.get("oee"); oeeN++; } alarmN += ((List<?>) r.get("alarms")).size(); }
         kpi.put("avgOee", oeeN == 0 ? null : Math.round(oeeSum / oeeN * 10) / 10.0); kpi.put("alarms", alarmN);
-        Long b = backlog(); kpi.put("backlogUnits", b);
+        kpi.put("backlogUnits", b);
         kpi.put("hoursToClearBacklog", b == null || totalRate <= 0 ? null : Math.round(b / totalRate * 10) / 10.0);
         Map<String, Object> res = new LinkedHashMap<>();
         res.put("generatedAt", Instant.now().toString()); res.put("zones", ZONES); res.put("machines", out); res.put("kpi", kpi);
