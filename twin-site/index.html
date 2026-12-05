@@ -1,0 +1,56 @@
+<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PrintFlow · Jumeau de l'atelier</title>
+<style>
+:root{--bg:#f6f1ea;--ink:#1f1a14;--mut:#6b6258;--line:#ddd2c2;--acc:#e8590c;--card:#fffdf9}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 Inter,system-ui,Segoe UI,Roboto,sans-serif}
+header{background:#1f1a14;color:#fff;padding:14px 24px;display:flex;gap:18px;align-items:center;flex-wrap:wrap}
+header h1{font:650 20px Georgia,serif;margin:0}header small{color:#cbbfae}
+.sp{flex:1}.pill{padding:4px 12px;border-radius:99px;font-size:13px;background:#33291f;color:#fff}.ok{background:#1f5f3a}.ko{background:#8f2a1c}
+button{font:inherit;border:1px solid var(--line);background:#fff;border-radius:8px;padding:6px 12px;cursor:pointer}button.pri{background:var(--acc);border-color:var(--acc);color:#fff}
+main{padding:20px 24px;max-width:1280px;margin:auto}h2{font:650 18px Georgia,serif;margin:22px 0 10px}
+.floor{display:flex;gap:10px;flex-wrap:wrap;background:#ece3d6;border-radius:14px;padding:16px;border:1px solid var(--line)}
+.tile{flex:1;min-width:150px;border-radius:10px;padding:10px 12px;color:#fff;transition:background .4s}
+.tile b{display:block}.tile span{font-size:13px;opacity:.9}
+.RUNNING{background:#2f7d4f}.IDLE{background:#7b8794}.STOPPED{background:#b7791f}.ERROR{background:#b3261e}.MAINTENANCE{background:#5a67d8}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(360px,1fr));gap:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px}
+.card h3{margin:0 0 2px;font-size:16px}.mut{color:var(--mut);font-size:13px}
+.row{display:grid;grid-template-columns:110px 1fr 70px;gap:8px;align-items:center;margin:6px 0}
+input[type=number]{width:100%;padding:4px 6px;border:1px solid var(--line);border-radius:6px;font:inherit}select{padding:5px;border-radius:6px;border:1px solid var(--line)}
+.btns{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}.sync{margin-top:8px;padding:8px;background:#f1ebe0;border-radius:8px;font-size:13px}
+.tag{font-size:12px;padding:2px 8px;border-radius:99px;color:#fff;margin-left:6px}
+</style>
+<header><h1>PrintFlow · Jumeau de l'atelier</h1><small>Les valeurs modifiées ici sont envoyées à l'application PrintFlow</small><span class="sp"></span>
+<span id="link" class="pill">…</span><span id="cnt" class="pill">0 envois</span>
+<label class="pill"><input type="checkbox" id="sim" checked> simulation auto</label><button id="key" title="Clé d accès">Clé</button><a id="app" style="color:#ffb199" target="_blank"></a></header>
+<main><h2>Plan de l'atelier</h2><div class="floor" id="floor"></div>
+<h2>Machines et capteurs</h2><div class="grid" id="grid"></div>
+<p class="mut">Données simulées : aucun capteur réel. Le statut « Vu dans PrintFlow » est lu depuis l'application elle-même (dernière télémétrie enregistrée).</p></main>
+<script>
+const $=s=>document.querySelector(s);let KEY=sessionStorage.getItem('k')||'',ST=null,APP={},dirty={};
+const STAT=['IDLE','RUNNING','STOPPED','ERROR','MAINTENANCE'],FR={IDLE:'Au repos',RUNNING:'En marche',STOPPED:'Arrêtée',ERROR:'Erreur',MAINTENANCE:'Maintenance'};
+const MET={DTF:['inkC','inkM','inkY','inkK','inkW','filmRemainingM','wasteTankPct','humidityPct','vibrationMms','powerKw'],PRESS:['pressureBar','dwellTimeS','vibrationMms','powerKw'],DRYER:['beltSpeedMpm','fanRpm','exhaustTempC','humidityPct','vibrationMms','powerKw']};
+async function post(p,b){const r=await fetch(p,{method:'POST',headers:{'Content-Type':'application/json','X-Twin-Key':KEY},body:JSON.stringify(b)});const j=await r.json();if(!r.ok){alert(j.error||r.status);if(r.status==401){KEY=prompt('Clé d\'accès')||'';sessionStorage.setItem('k',KEY)}}return j}
+$('#key').onclick=()=>{KEY=prompt('Clé d\'accès (si le site est protégé)')||'';sessionStorage.setItem('k',KEY)};
+$('#sim').onchange=e=>post('/api/sim',{on:e.target.checked});
+function card(m){const l=m.last||{},ov=m.overrides||{},mo=m.metricOverrides||{},a=APP[m.code]||{};
+ const v=(k,d)=>ov[k]!==undefined?ov[k]:(l[k]!==undefined?l[k]:d);
+ const rows=(MET[m.type]||MET.DTF).map(k=>{const val=(mo[k]!==undefined?mo[k]:(l.metrics||{})[k]);return `<div class="row"><span>${k}</span><input type="number" step="any" data-m="${k}" value="${val??''}"><span class="mut"></span></div>`}).join('');
+ return `<div class="card" data-c="${m.code}"><h3>${m.code}<span class="tag ${l.status||'IDLE'}">${FR[l.status]||'—'}</span>${m.manual?'<span class="tag" style="background:#e8590c">manuel</span>':''}</h3><div class="mut">${m.name} · ${m.type}</div>
+ <div class="row"><span>Statut</span><select data-f="status">${STAT.map(s=>`<option ${s==(ov.status||l.status)?'selected':''} value="${s}">${FR[s]}</option>`).join('')}</select><span></span></div>
+ <div class="row"><span>Température °C</span><input type="number" step="any" data-f="temperature" value="${v('temperature','')}"><span></span></div>
+ <div class="row"><span>Vitesse</span><input type="number" step="any" data-f="speed" value="${v('speed','')}"><span></span></div>
+ <div class="row"><span>Compteur</span><input type="number" data-f="counter" value="${v('counter','')}"><span></span></div>${rows}
+ <div class="btns"><button class="pri" data-a="apply">Appliquer et envoyer</button><button data-a="overheat">Surchauffe</button><button data-a="stop">Panne arrêt</button><button data-a="ink_low">Encre basse</button><button data-a="vibration">Vibration</button><button data-a="clear">Retour auto</button></div>
+ <div class="sync">Vu dans PrintFlow : ${a.error?'<b>erreur</b>':a.status?`<b>${FR[a.status]||a.status}</b> · ${a.temperature} °C · compteur ${a.counter} · ${new Date(a.recordedAt).toLocaleTimeString('fr-FR')}`:'…'}</div></div>`}
+function render(){ if(!ST)return; $('#sim').checked=ST.sim; $('#cnt').textContent=ST.pushed+' envois'; const ok=!ST.lastError;$('#link').textContent=ok?'Lien PrintFlow : OK':'Lien PrintFlow : erreur';$('#link').className='pill '+(ok?'ok':'ko');$('#link').title=ST.lastError||ST.gateway;
+ if(ST.appUrl){$('#app').href=ST.appUrl;$('#app').textContent='Ouvrir PrintFlow ↗'}
+ $('#floor').innerHTML=ST.machines.map(m=>{const l=m.last||{};return `<div class="tile ${l.status||'IDLE'}"><b>${m.code}</b><span>${FR[l.status]||'—'} · ${l.temperature??'–'} °C</span><br><span>compteur ${l.counter??"–"}</span></div>`}).join('');
+ if(!document.activeElement||!document.activeElement.closest('.card')) $('#grid').innerHTML=ST.machines.map(card).join('');}
+$('#grid').addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;const c=b.closest('.card').dataset.c,a=b.dataset.a;
+ if(a==='apply'){const body={code:c,manual:true,metrics:{}};b.closest('.card').querySelectorAll('[data-f]').forEach(i=>{if(i.value!=='')body[i.dataset.f]=i.value});b.closest('.card').querySelectorAll('[data-m]').forEach(i=>{if(i.value!=='')body.metrics[i.dataset.m]=i.value});await post('/api/set',body)}
+ else await post('/api/fault',{code:c,kind:a}); document.activeElement.blur(); await poll();});
+async function poll(){try{ST=await (await fetch('/api/state')).json();render()}catch(e){}}
+async function pollApp(){try{APP=await (await fetch('/api/app-view')).json();render()}catch(e){}}
+poll();setInterval(poll,2000);setInterval(pollApp,3000);pollApp();
+</script></html>

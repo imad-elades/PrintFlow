@@ -1,61 +1,55 @@
-import React, { useEffect, useState } from 'react';
-import { SafeAreaView, Text, View, Button, FlatList, TextInput, StyleSheet, Alert } from 'react-native';
-import { useKeycloakLogin, getToken, logout, roles } from './src/auth';
-import { api } from './src/api';
+import React, { useEffect } from 'react';
+import { ActivityIndicator, View, useColorScheme } from 'react-native';
+import { NavigationContainer, DefaultTheme, DarkTheme } from '@react-navigation/native';
+import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
+import { createNativeStackNavigator } from '@react-navigation/native-stack';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { StatusBar } from 'expo-status-bar';
+import { Ionicons } from '@expo/vector-icons';
+import { AuthProvider, useAuth } from './src/auth';
+import { CartProvider, useCart } from './src/cart';
+import { bindAuth } from './src/api';
+import { useTheme } from './src/theme';
+import { hasAny } from './src/domain';
+import LoginScreen from './src/screens/LoginScreen';
+import { ShopScreen, ProductScreen } from './src/screens/ShopScreen';
+import CartScreen from './src/screens/CartScreen';
+import { MyOrdersScreen, OrderDetailScreen, PayScreen } from './src/screens/OrdersScreen';
+import { DashboardScreen, StaffOrdersScreen, PaymentsStaffScreen, WorkshopScreen } from './src/screens/StaffScreens';
+import ProfileScreen from './src/screens/ProfileScreen';
 
-type Row = Record<string, any>;
+const Tab = createBottomTabNavigator(); const Stack = createNativeStackNavigator();
+const icon = (g: React.ComponentProps<typeof Ionicons>['name']) => ({ color, size }: { focused: boolean; color: string; size: number }) => <Ionicons name={g} size={size} color={color} />;
 
-function CustomerSpace() {
-  const [products, setProducts] = useState<Row[]>([]);
-  const [orders, setOrders] = useState<Row[]>([]);
-  const [tab, setTab] = useState<'catalog' | 'orders'>('orders');
-  useEffect(() => {
-    api('/api/products?size=50').then(p => setProducts(p.content ?? p)).catch(e => Alert.alert('Erreur', e.message));
-    api('/api/orders/mine').then(p => setOrders(p.content ?? p)).catch(e => Alert.alert('Erreur', e.message));
-  }, []);
-  return (
-    <View style={{ flex: 1 }}>
-      <View style={s.row}><Button title="Mes commandes" onPress={() => setTab('orders')} /><Button title="Catalogue" onPress={() => setTab('catalog')} /></View>
-      {tab === 'orders'
-        ? <FlatList data={orders} keyExtractor={o => o.id} renderItem={({ item }) => <Text style={s.item}>{item.orderNumber} · {item.status} · {item.totalAmount} MAD</Text>} />
-        : <FlatList data={products} keyExtractor={o => o.id} renderItem={({ item }) => <Text style={s.item}>{item.name} · {item.basePrice} MAD</Text>} />}
-    </View>
-  );
+function ShopStack() { return <Stack.Navigator screenOptions={{ headerShown: false }}><Stack.Screen name="Shop" component={ShopScreen} /><Stack.Screen name="Product" component={ProductScreen} options={{ headerShown: true, title: 'Produit', headerBackTitle: 'Boutique' }} /></Stack.Navigator>; }
+function OrdersStack() { return <Stack.Navigator screenOptions={{ headerShown: false }}><Stack.Screen name="MyOrders" component={MyOrdersScreen} /><Stack.Screen name="OrderDetail" component={OrderDetailScreen} options={{ headerShown: true, title: 'Commande' }} /><Stack.Screen name="Pay" component={PayScreen} options={{ headerShown: true, title: 'Paiement' }} /></Stack.Navigator>; }
+
+function CustomerTabs() {
+  const { lines } = useCart(); const t = useTheme();
+  return <Tab.Navigator screenOptions={{ headerShown: false, tabBarActiveTintColor: t.accent, tabBarStyle: { backgroundColor: t.surface, borderTopColor: t.line } }}>
+    <Tab.Screen name="Boutique" component={ShopStack} options={{ tabBarIcon: icon('bag-handle-outline') }} />
+    <Tab.Screen name="Panier" component={CartScreen} options={{ tabBarIcon: icon('cart-outline'), tabBarBadge: lines.length || undefined }} />
+    <Tab.Screen name="Commandes" component={OrdersStack} options={{ tabBarIcon: icon('cube-outline') }} />
+    <Tab.Screen name="Profil" component={ProfileScreen} options={{ tabBarIcon: icon('person-circle-outline') }} />
+  </Tab.Navigator>;
+}
+function StaffTabs() {
+  const { roles } = useAuth(); const t = useTheme();
+  return <Tab.Navigator screenOptions={{ headerShown: false, tabBarActiveTintColor: t.accent, tabBarStyle: { backgroundColor: t.surface, borderTopColor: t.line } }}>
+    <Tab.Screen name="Accueil" component={DashboardScreen} options={{ tabBarIcon: icon('stats-chart-outline') }} />
+    {hasAny(roles, 'ADMIN', 'MANAGER', 'SALES', 'PRODUCTION_MANAGER', 'QUALITY') && <Tab.Screen name="Commandes" component={StaffOrdersScreen} options={{ tabBarIcon: icon('cube-outline') }} />}
+    <Tab.Screen name="Atelier" component={WorkshopScreen} options={{ tabBarIcon: icon('construct-outline') }} />
+    {hasAny(roles, 'ADMIN', 'MANAGER', 'SALES') && <Tab.Screen name="Paiements" component={PaymentsStaffScreen} options={{ tabBarIcon: icon('card-outline') }} />}
+    <Tab.Screen name="Profil" component={ProfileScreen} options={{ tabBarIcon: icon('person-circle-outline') }} />
+  </Tab.Navigator>;
 }
 
-function OperatorSpace() {
-  const [tasks, setTasks] = useState<Row[]>([]);
-  const [desc, setDesc] = useState('');
-  const load = () => api('/api/production-operations/mine').then(setTasks).catch(e => Alert.alert('Erreur', e.message));
-  useEffect(() => { load(); }, []);
-  const act = (id: string, a: string, body?: unknown) => api(`/api/production-operations/${id}/${a}`, 'POST', body).then(load).catch(e => Alert.alert('Erreur', e.message));
-  return (
-    <FlatList data={tasks} keyExtractor={t => t.id} ListHeaderComponent={<TextInput style={s.input} placeholder="Description d'incident" value={desc} onChangeText={setDesc} />}
-      renderItem={({ item }) => (
-        <View style={s.card}>
-          <Text style={s.item}>{item.sequence}. {item.name} · {item.status} · {item.completedQuantity}/{item.plannedQuantity}</Text>
-          <View style={s.row}>
-            <Button title="Démarrer" onPress={() => act(item.id, 'start')} />
-            <Button title="Terminer" onPress={() => act(item.id, 'complete', { completedQuantity: item.plannedQuantity, goodQuantity: item.plannedQuantity, rejectedQuantity: 0 })} />
-            <Button title="Incident" color="#c0392b" onPress={() => desc
-              ? api('/api/incidents', 'POST', { operationId: item.id, productionOrderId: item.productionOrderId, severity: 'MEDIUM', description: desc }).then(() => setDesc('')).catch(e => Alert.alert('Erreur', e.message))
-              : Alert.alert('Décrivez l\'incident')} />
-          </View>
-        </View>)} />
-  );
+function Root() {
+  const auth = useAuth(); const t = useTheme(); const scheme = useColorScheme();
+  useEffect(() => { bindAuth(auth.getToken, () => { auth.getToken(); }); }, [auth.getToken]);
+  if (!auth.ready) return <View style={{ flex: 1, backgroundColor: t.bg, alignItems: 'center', justifyContent: 'center' }}><ActivityIndicator color={t.accent} /></View>;
+  const base = scheme === 'dark' ? DarkTheme : DefaultTheme;
+  const nav = { ...base, colors: { ...base.colors, background: t.bg, card: t.surface, text: t.ink, border: t.line, primary: t.accent } };
+  return <NavigationContainer theme={nav}>{!auth.token ? <LoginScreen /> : auth.staff ? <StaffTabs /> : <CustomerTabs />}<StatusBar style={scheme === 'dark' ? 'light' : 'dark'} /></NavigationContainer>;
 }
-
-export default function App() {
-  const [token, setToken] = useState<string | null>(null);
-  const { login, ready } = useKeycloakLogin();
-  useEffect(() => { getToken().then(setToken); }, []);
-  if (!token) return <SafeAreaView style={s.c}><Text style={s.h}>PrintFlow</Text><Button disabled={!ready} title="Se connecter" onPress={async () => setToken(await login())} /></SafeAreaView>;
-  const r = roles(token);
-  return (
-    <SafeAreaView style={s.c}>
-      <View style={s.row}><Text style={s.h}>PrintFlow</Text><Button title="Déconnexion" onPress={async () => { await logout(); setToken(null); }} /></View>
-      {r.includes('ROLE_OPERATOR') ? <OperatorSpace /> : r.includes('ROLE_CUSTOMER') ? <CustomerSpace /> : <Text style={s.item}>Rôle non pris en charge sur mobile.</Text>}
-    </SafeAreaView>
-  );
-}
-const s = StyleSheet.create({ c: { flex: 1, padding: 16, paddingTop: 48 }, h: { fontSize: 22, fontWeight: '700' }, row: { flexDirection: 'row', justifyContent: 'space-between', marginVertical: 8 }, item: { paddingVertical: 8 }, card: { borderWidth: 1, borderColor: '#ddd', borderRadius: 8, padding: 8, marginVertical: 6 }, input: { borderWidth: 1, borderColor: '#ccc', padding: 8, marginBottom: 8 } });
+export default function App() { return <SafeAreaProvider><AuthProvider><CartProvider><Root /></CartProvider></AuthProvider></SafeAreaProvider>; }

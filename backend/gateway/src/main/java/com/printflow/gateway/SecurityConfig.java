@@ -34,6 +34,8 @@ public class SecurityConfig {
                 // Payment provider webhooks/callbacks are anonymous by design: each one authenticates with its own signature (HMAC).
                 .pathMatchers(org.springframework.http.HttpMethod.POST, "/api/public/register").permitAll()
                 .pathMatchers("/api/payments/webhook", "/api/payments/webhook/**", "/api/payments/callback", "/api/payments/callback/**").permitAll()
+                // metrics/prometheus/env are exposed by the actuator: never anonymous (was open through anyExchange().permitAll()).
+                .pathMatchers("/actuator/**").hasAuthority("ROLE_ADMIN")
                 .pathMatchers("/api/**").authenticated()
                 .anyExchange().permitAll())              // static Angular app, /docs/** OpenAPI contracts
             .oauth2ResourceServer(o -> o.jwt(j -> j.jwtAuthenticationConverter(new ReactiveJwtAuthenticationConverterAdapter(converter()))))

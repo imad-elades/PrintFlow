@@ -1,0 +1,14 @@
+{
+  "cli": { "version": ">= 10.0.0" },
+  "build": {
+    "preview": {
+      "distribution": "internal",
+      "android": { "buildType": "apk" },
+      "env": {
+        "EXPO_PUBLIC_API_URL": "https://REPLACE-WITH-YOUR-GATEWAY-URL",
+        "EXPO_PUBLIC_KEYCLOAK_URL": "https://REPLACE-WITH-YOUR-KEYCLOAK-URL/realms/PRINTFLOW",
+        "EXPO_PUBLIC_DEV_PASSWORD_LOGIN": "false"
+      }
+    }
+  }
+}

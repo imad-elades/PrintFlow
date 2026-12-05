@@ -1,0 +1,26 @@
+import React, { useState } from 'react';
+import { View, Text } from 'react-native';
+import { Screen, Button, Field, ErrorBox, P } from '../ui';
+import { useAuth } from '../auth';
+import { useTheme } from '../theme';
+import { DEV_PASSWORD_LOGIN } from '../config';
+
+export default function LoginScreen() {
+  const { loginPkce, loginPassword, pkceReady } = useAuth(); const t = useTheme();
+  const [u, setU] = useState(''); const [p, setP] = useState(''); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false);
+  const run = async (f: () => Promise<any>) => { setBusy(true); setErr(''); try { await f(); } catch (e: any) { setErr(e?.message ?? 'Connexion impossible.'); } finally { setBusy(false); } };
+  return <Screen>
+    <View style={{ paddingTop: 48, paddingBottom: 28 }}>
+      <Text style={{ color: t.accent, fontWeight: '700', letterSpacing: 1.5, fontSize: 12 }}>PRINTFLOW</Text>
+      <Text style={{ color: t.ink, fontSize: 38, lineHeight: 42, fontWeight: '700', fontFamily: 'serif', marginTop: 10 }}>Votre marque sur chaque textile.</Text>
+      <Text style={{ color: t.text2, fontSize: 16, marginTop: 12, lineHeight: 23 }}>Commandez, payez et suivez la fabrication de vos impressions. Pour les équipes : tâches, stocks et machines de l'atelier.</Text>
+    </View>
+    <ErrorBox text={err} />
+    <Button label="Se connecter" onPress={() => run(loginPkce)} busy={busy} disabled={!pkceReady} />
+    <P small color={t.text2} style={{ marginTop: 10, textAlign: 'center' }}>Connexion sécurisée via Keycloak (PKCE). Aucun mot de passe n'est stocké dans l'application.</P>
+    {DEV_PASSWORD_LOGIN && <View style={{ marginTop: 28 }}><P bold>Mode démo</P><P small color={t.text2}>Connexion directe (développement uniquement).</P>
+      <View style={{ height: 10 }} /><Field label="Utilisateur" value={u} onChangeText={setU} autoCapitalize="none" autoCorrect={false} testID="dev-user" />
+      <Field label="Mot de passe" value={p} onChangeText={setP} secureTextEntry testID="dev-pass" />
+      <Button label="Connexion directe" kind="ghost" onPress={() => run(() => loginPassword(u.trim(), p))} busy={busy} disabled={!u || !p} /></View>}
+  </Screen>;
+}

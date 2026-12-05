@@ -3,6 +3,7 @@ import { RouterLink } from '@angular/router';
 import { forkJoin, of, catchError } from 'rxjs';
 import { ApiService } from '../api.service';
 import { AuthService } from '../auth.service';
+import { PowerBiPanel } from './powerbi-panel';
 
 const ORDER_FLOW = ['DRAFT', 'CONFIRMED', 'IN_PRODUCTION', 'QUALITY_CHECK', 'READY', 'SHIPPED', 'DELIVERED', 'CANCELLED'];
 const LABEL: Record<string, string> = { DRAFT: 'Brouillon', CONFIRMED: 'Confirmée', IN_PRODUCTION: 'En production', QUALITY_CHECK: 'Contrôle qualité', READY: 'Prête', SHIPPED: 'Expédiée', DELIVERED: 'Livrée', CANCELLED: 'Annulée',
@@ -33,11 +34,12 @@ const GREET: Record<string, string> = { SALES: 'Votre journée commerciale', OPE
 
 /** Dashboard: each block degrades on its own (403 / service down) so a role only sees what it may read. */
 @Component({
-  selector: 'pf-dashboard', standalone: true, imports: [RouterLink],
+  selector: 'pf-dashboard', standalone: true, imports: [RouterLink, PowerBiPanel],
   template: `
   <h1>Tableau de bord</h1>
   <p class="muted">Atelier en direct · {{ auth.username }} · {{ now }}</p>
 
+  <pf-powerbi />
   @if (todos().length) {
     <div class="card rise todo"><h3>{{ greeting() }}</h3>
       @for (t of todos(); track t.label) { <a class="t" [routerLink]="t.link" [class.zero]="t.n === 0"><b>{{ t.n }}</b><span>{{ t.label }}</span><em>Ouvrir →</em></a> }

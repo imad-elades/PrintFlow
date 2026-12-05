@@ -29,6 +29,12 @@ class GatewayEdgeTest {
         web.post().uri("/api/payments/webhook").exchange().expectStatus().value(s -> org.junit.jupiter.api.Assertions.assertNotEquals(401, (int) s));
     }
 
+    @Test void metricsAreNotPublic() {
+        web.get().uri("/actuator/prometheus").exchange().expectStatus().isUnauthorized();
+        web.get().uri("/actuator/metrics").exchange().expectStatus().isUnauthorized();
+        web.get().uri("/actuator/env").exchange().expectStatus().value(c -> org.junit.jupiter.api.Assertions.assertTrue(c == 401 || c == 404));
+    }
+
     @Test void spaRoutesServeTheApp() {
         web.get().uri("/").exchange().expectStatus().isOk();
     }
