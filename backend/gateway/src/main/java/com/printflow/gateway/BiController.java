@@ -79,13 +79,15 @@ public class BiController {
     @GetMapping(value = "/embed-token", produces = MediaType.APPLICATION_JSON_VALUE)
     public Mono<ResponseEntity<Map<String, Object>>> token(Authentication auth, @org.springframework.web.bind.annotation.RequestParam(value = "report", required = false) String key) {
         if (!allowed(auth)) return Mono.just(ResponseEntity.status(HttpStatus.FORBIDDEN).build());
-        if (!configured()) return Mono.just(ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(Map.of("enabled", false, "missing", missing())));
         var roles = rolesOf(auth);
+        if (key != null && !key.isBlank() && !BiAccess.mayOpen(roles, key)) {
+            return Mono.just(ResponseEntity.status(HttpStatus.FORBIDDEN).build());
+        }
+        if (!configured()) return Mono.just(ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(Map.of("enabled", false, "missing", missing())));
         if (key == null || key.isBlank()) key = reports.keySet().stream().filter(k -> BiAccess.mayOpen(roles, k)).findFirst().orElse(null);
         if (key == null) return Mono.just(ResponseEntity.status(HttpStatus.FORBIDDEN).build());
         String rid = reports.get(key);
         if (rid == null) return Mono.just(ResponseEntity.badRequest().body(Map.of("error", "unknown report")));
-        if (!BiAccess.mayOpen(roles, key)) return Mono.just(ResponseEntity.status(HttpStatus.FORBIDDEN).build());
         final var rls = rlsEnabled ? BiAccess.rlsRoles(roles, key) : List.<String>of();
         final String user = auth.getName();
         return aadToken().flatMap(aad -> {
