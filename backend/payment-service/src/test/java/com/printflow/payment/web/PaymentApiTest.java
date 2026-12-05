@@ -77,6 +77,7 @@ class PaymentApiTest {
         com.printflow.payment.domain.Payment p = new com.printflow.payment.domain.Payment();
         p.id = UUID.randomUUID();
         p.orderId = orderId;
+        p.orderNumber = "PF-2026-IDOR";
         p.customerId = UUID.randomUUID();
         p.amount = new java.math.BigDecimal("100.00");
         p.currency = "MAD";
