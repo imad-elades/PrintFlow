@@ -21,9 +21,11 @@ import org.springframework.test.web.servlet.request.RequestPostProcessor;
 @ActiveProfiles("test")
 class PaymentApiTest {
     @Autowired MockMvc mvc;
-    static RequestPostProcessor as(String role) {
-        return jwt().authorities(new SimpleGrantedAuthority("ROLE_" + role)).jwt(j -> j.claim("preferred_username", role.toLowerCase()));
+    @Autowired com.printflow.payment.domain.PaymentRepository repo;
+    static RequestPostProcessor asUser(String role, String username) {
+        return jwt().authorities(new SimpleGrantedAuthority("ROLE_" + role)).jwt(j -> j.claim("preferred_username", username));
     }
+    static RequestPostProcessor as(String role) { return asUser(role, role.toLowerCase()); }
     final String id = UUID.randomUUID().toString();
 
     @Test void withoutTokenIs401() throws Exception {
@@ -68,5 +70,27 @@ class PaymentApiTest {
 
     @Test void actuatorHealthDoesNotFailWhenSmtpIsOffline() throws Exception {
         mvc.perform(get("/actuator/health")).andExpect(status().isOk());
+    }
+
+    @Test void customerCannotCreateIntentForAnotherCustomerOrder() throws Exception {
+        UUID orderId = UUID.randomUUID();
+        com.printflow.payment.domain.Payment p = new com.printflow.payment.domain.Payment();
+        p.id = UUID.randomUUID();
+        p.orderId = orderId;
+        p.customerId = UUID.randomUUID();
+        p.amount = new java.math.BigDecimal("100.00");
+        p.currency = "MAD";
+        p.status = com.printflow.payment.domain.Payment.Status.REQUIRES_PAYMENT;
+        p.method = "TEST_CARD";
+        p.provider = "simulator";
+        p.providerRef = "pi_idor_test";
+        p.createdBy = "customer_a";
+        p.receiptEmail = "a@example.test";
+        p.createdAt = p.updatedAt = java.time.Instant.now();
+        repo.save(p);
+
+        mvc.perform(post("/api/payments/intents").with(asUser("CUSTOMER", "customer_b"))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"orderId\":\"" + orderId + "\"}"))
+            .andExpect(status().isNotFound());
     }
 }

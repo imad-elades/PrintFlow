@@ -160,6 +160,8 @@ class OrderFlowTest {
         mvc.perform(get("/api/orders/" + id).with(as("CUSTOMER"))).andExpect(status().isOk());
         when(remote.currentCustomer()).thenReturn(new CustomerView(UUID.randomUUID(), "Other", true));
         mvc.perform(get("/api/orders/" + id).with(as("CUSTOMER"))).andExpect(status().isForbidden());
+        call("/api/orders/" + id + "/transition", "CUSTOMER", Map.of("toStatus", "CANCELLED"), 403);
+        call("/api/orders/" + id + "/transition", "CUSTOMER", null, 403);
     }
 
     @Test void statsCountByStatus() throws Exception {
