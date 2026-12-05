@@ -6,13 +6,17 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.GrantedAuthority;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.*;
 
 /** Digital twin: a live model of the shop floor built from iot-quality (machines, telemetry) and production (backlog). */
@@ -23,10 +27,10 @@ public class TwinController {
     private final BearerRelayClient relay;
     private final String iot, prod;
     private final long cacheTtlMs;
+    private record CacheEntry(Map<String, Object> state, long cachedAtMs) {}
     private final ExecutorService pool = Executors.newFixedThreadPool(6);
-    private final Object cacheLock = new Object();
-    private volatile Map<String, Object> cachedState;
-    private volatile long cachedAtMs;
+    private final ConcurrentHashMap<String, CacheEntry> stateCache = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<String, Object> keyLocks = new ConcurrentHashMap<>();
 
     @Autowired
     public TwinController(BearerRelayClient relay,
@@ -120,22 +124,36 @@ public class TwinController {
         return switch (type == null ? "" : type.toUpperCase()) { case "DTF" -> ZONES[0]; case "DRYER" -> ZONES[1]; case "PRESS" -> ZONES[2]; default -> ZONES[3]; };
     }
 
+    private static String cacheKey() {
+        var auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth == null || !auth.isAuthenticated()) return "anon";
+        String roles = auth.getAuthorities().stream()
+            .map(GrantedAuthority::getAuthority)
+            .filter(a -> a != null && a.startsWith("ROLE_"))
+            .sorted()
+            .collect(Collectors.joining(","));
+        return roles.isEmpty() ? "anon" : roles;
+    }
+
     @GetMapping("/state") @PreAuthorize(READ)
     public Map<String, Object> state() {
+        String key = cacheKey();
         long now = System.currentTimeMillis();
-        Map<String, Object> snapshot = cachedState;
-        if (cacheTtlMs > 0 && snapshot != null && (now - cachedAtMs) < cacheTtlMs) {
-            return snapshot;
+        CacheEntry hit = stateCache.get(key);
+        if (cacheTtlMs > 0 && hit != null && (now - hit.cachedAtMs()) < cacheTtlMs) {
+            return hit.state();
         }
-        synchronized (cacheLock) {
+        Object lock = keyLocks.computeIfAbsent(key, k -> new Object());
+        synchronized (lock) {
             now = System.currentTimeMillis();
-            if (cacheTtlMs > 0 && cachedState != null && (now - cachedAtMs) < cacheTtlMs) {
-                return cachedState;
+            hit = stateCache.get(key);
+            if (cacheTtlMs > 0 && hit != null && (now - hit.cachedAtMs()) < cacheTtlMs) {
+                return hit.state();
             }
             Map<String, Object> fresh = buildState();
             if (cacheTtlMs > 0) {
-                cachedState = fresh;
-                cachedAtMs = System.currentTimeMillis();
+                if (stateCache.size() > 64) stateCache.clear();
+                stateCache.put(key, new CacheEntry(fresh, System.currentTimeMillis()));
             }
             return fresh;
         }
