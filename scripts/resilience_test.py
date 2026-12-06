@@ -3,6 +3,9 @@
 Expected: confirm still succeeds (order CONFIRMED, link queued in the outbox), and after production-service
 restarts the outbox relay creates the production order exactly once. Needs START_CMD/STOP_CMD (shell commands)."""
 import json, os, subprocess, sys, time, urllib.request, urllib.error
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import test_cleanup
+test_cleanup.register_cleanup()
 GW = os.getenv("GATEWAY_URL", "http://localhost:8080"); TOK = json.load(open(os.environ["TOKEN_FILE"]))
 def api(u, m, p, b=None):
     r = urllib.request.Request(GW + p, method=m, data=json.dumps(b).encode() if b is not None else None,

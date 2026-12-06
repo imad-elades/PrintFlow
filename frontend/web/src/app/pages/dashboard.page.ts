@@ -146,7 +146,8 @@ export class DashboardPage implements OnInit {
     const safe = (u: string) => this.api.get(u).pipe(catchError(() => { failed++; return of(null); }));
     forkJoin({ o: safe('/api/orders/stats'), p: safe('/api/production-orders/stats'), q: safe('/api/quality/kpis'), l: safe('/api/production-orders/late'), a: safe('/api/stock-alerts'), pa: safe('/api/quality/pareto') })
       .subscribe(r => {
-        this.orders.set(r.o); this.prodStats.set(r.p); this.qk.set(r.q);
+        const prod = r.p ? { ...r.p, ...(r.p['byStatus'] ?? {}) } : null;
+        this.orders.set(r.o); this.prodStats.set(prod); this.qk.set(r.q);
         this.late.set(Array.isArray(r.l) ? r.l : r.l?.content ?? []);
         this.alerts.set(Array.isArray(r.a) ? r.a : r.a?.content ?? []);
         this.pareto.set(Array.isArray(r.pa) ? r.pa : []);
