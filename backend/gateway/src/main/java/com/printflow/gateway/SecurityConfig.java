@@ -39,8 +39,9 @@ public class SecurityConfig {
                     + "style-src 'self' 'unsafe-inline'; "
                     + "img-src 'self' data: blob:; "
                     + "font-src 'self' data:; "
+                    + "worker-src 'self' blob:; "
                     + "connect-src 'self' http://localhost:9080 http://localhost:8080 http://localhost:8087 ws: wss: https:; "
-                    + "frame-src 'self' https://app.powerbi.com https://youcanpay.com https://www.paypal.com https://www.sandbox.paypal.com; "
+                    + "frame-src 'self' http://localhost:9080 https://app.powerbi.com https://youcanpay.com https://www.paypal.com https://www.sandbox.paypal.com; "
                     + "frame-ancestors 'self'; "
                     + "form-action 'self' https://testpayment.cmi.co.ma https://payment.cmi.co.ma; "
                     + "base-uri 'self'"))

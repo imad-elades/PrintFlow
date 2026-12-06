@@ -39,7 +39,7 @@ import { ThemeToggleComponent } from './theme-toggle.component';
       </ul>
     </aside>
     <div class="main">
-      <div class="topbar"><span>Déjà un compte ? <a href="javascript:void(0)" (click)="auth.login()">Se connecter</a></span><pf-theme-toggle /></div>
+      <div class="topbar"><span>Déjà un compte ? <a href="#" (click)="$event.preventDefault(); auth.login()">Se connecter</a></span><pf-theme-toggle /></div>
       @if (!sent()) {
       <form (ngSubmit)="submit()" novalidate autocomplete="on" aria-labelledby="ttl">
         <div><h1 class="t" id="ttl">Créer un compte</h1><p class="muted">Gratuit, en moins d'une minute.</p></div>

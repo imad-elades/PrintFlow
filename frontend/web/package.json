@@ -7,7 +7,8 @@
     "start": "ng serve --proxy-config proxy.conf.json",
     "build": "ng build --configuration production",
     "check": "ng build --configuration development",
-    "test": "vitest run --environment node src/test"
+    "test": "vitest run --environment node src/test",
+    "test:e2e": "playwright test"
   },
   "dependencies": {
     "@angular/common": "~18.2.0",
@@ -33,6 +34,7 @@
     "@angular-devkit/build-angular": "~18.2.0",
     "@angular/cli": "~18.2.0",
     "@angular/compiler-cli": "~18.2.0",
+    "@playwright/test": "^1.65.2",
     "typescript": "~5.5.4",
     "vitest": "^2.1.9"
   }

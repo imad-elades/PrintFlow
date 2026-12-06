@@ -39,6 +39,10 @@ class GatewayEdgeTest {
         web.get().uri("/").exchange()
             .expectStatus().isOk()
             .expectHeader().exists("Content-Security-Policy")
+            .expectHeader().value("Content-Security-Policy", v -> {
+                org.junit.jupiter.api.Assertions.assertTrue(v.contains("worker-src 'self' blob:"));
+                org.junit.jupiter.api.Assertions.assertFalse(v.contains("script-src 'self' 'unsafe-inline'"));
+            })
             .expectHeader().valueEquals("X-Content-Type-Options", "nosniff")
             .expectHeader().valueEquals("X-Frame-Options", "SAMEORIGIN")
             .expectHeader().valueEquals("Referrer-Policy", "strict-origin-when-cross-origin");
