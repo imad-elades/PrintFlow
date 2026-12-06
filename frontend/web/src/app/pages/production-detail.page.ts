@@ -3,14 +3,16 @@ import { ActivatedRoute } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { ApiService, errorText } from '../api.service';
 import { AuthService } from '../auth.service';
+import { ExportButtons } from '../modules/exports';
 
 @Component({
-  selector: 'pf-production-detail', standalone: true, imports: [FormsModule],
+  selector: 'pf-production-detail', standalone: true, imports: [FormsModule, ExportButtons],
   template: `
   @if (error()) { <div class="error">{{ error() }}</div> }
   @if (d(); as d) {
     <h1>OF {{ d.order.reference }} <span class="badge">{{ d.order.status }}</span></h1>
     <div class="card">Commande {{ d.order.orderNumber }} · prévu {{ d.order.plannedQuantity }} · conformes {{ d.order.goodQuantity }} · rebuts {{ d.order.rejectedQuantity }}</div>
+    <pf-export [items]="[{ label: 'Ordre de fabrication PDF', url: '/api/documents/production-orders/' + d.order.id + '.pdf', file: 'OF-' + d.order.reference + '.pdf' }]" />
     @if (auth.hasAny('ADMIN','PRODUCTION_MANAGER')) {
       @if (finished()) { <p class="muted">Cet ordre est {{ d.order.status === 'COMPLETED' ? 'terminé' : 'annulé' }} : aucune action possible.</p> }
       @else {

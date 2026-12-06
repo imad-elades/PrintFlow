@@ -22,7 +22,7 @@ import org.springframework.web.bind.annotation.*;
 @RestController
 @RequestMapping("/api")
 public class QualityController {
-    private static final String READ = "hasAnyAuthority('ROLE_ADMIN','ROLE_MANAGER','ROLE_PRODUCTION_MANAGER','ROLE_OPERATOR','ROLE_QUALITY','ROLE_MAINTENANCE')";
+    private static final String READ = "hasAnyAuthority('ROLE_ADMIN','ROLE_MANAGER','ROLE_PRODUCTION_MANAGER','ROLE_OPERATOR','ROLE_QUALITY','ROLE_MAINTENANCE','ROLE_SERVICE')";
     private static final String QUALITY = "hasAnyAuthority('ROLE_ADMIN','ROLE_QUALITY')";
     private final QualityService quality;
     private final QualityInspectionRepository inspections;

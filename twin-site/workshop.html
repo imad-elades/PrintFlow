@@ -1,0 +1,51 @@
+<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PrintFlow · Simulation de l'atelier</title>
+<style>
+:root{--bg:#f6f1ea;--ink:#1f1a14;--mut:#6b6258;--line:#ddd2c2;--acc:#e8590c;--card:#fffdf9}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 Inter,system-ui,Segoe UI,Roboto,sans-serif}
+header{background:#1f1a14;color:#fff;padding:14px 24px;display:flex;gap:16px;align-items:center;flex-wrap:wrap}header h1{font:650 20px Georgia,serif;margin:0}
+header a{color:#ffb199;text-decoration:none}.sp{flex:1}.pill{padding:4px 12px;border-radius:99px;font-size:13px;background:#33291f}.ok{background:#1f5f3a}.ko{background:#8f2a1c}
+main{padding:18px 24px;max-width:1300px;margin:auto}h2{font:650 18px Georgia,serif;margin:22px 0 10px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px}.kpi{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 14px}.kpi b{font-size:22px;display:block}.kpi span{color:var(--mut);font-size:12.5px}
+.floor{display:flex;gap:10px;flex-wrap:wrap;background:#ece3d6;border-radius:14px;padding:14px;border:1px solid var(--line)}
+.tile{flex:1;min-width:150px;border-radius:10px;padding:10px 12px;color:#fff}.RUNNING{background:#2f7d4f}.IDLE{background:#7b8794}.STOPPED{background:#b7791f}.ERROR{background:#b3261e}.MAINTENANCE{background:#5a67d8}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px}
+button{font:inherit;border:1px solid var(--line);background:#fff;border-radius:8px;padding:5px 11px;cursor:pointer}button.pri{background:var(--acc);border-color:var(--acc);color:#fff}
+.bar{height:9px;background:#e6dccd;border-radius:6px;overflow:hidden;margin:4px 0}.bar i{display:block;height:100%;background:#2f7d4f}
+table{border-collapse:collapse;width:100%}td,th{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left;font-size:14px}.low{color:#b3261e;font-weight:600}.mut{color:var(--mut);font-size:13px}
+.op{display:inline-block;padding:2px 9px;border-radius:99px;font-size:12px;margin:2px;background:#ddd}.op.RUNNING{background:#2f7d4f;color:#fff}.op.COMPLETED{background:#9ad2b0}.op.READY{background:#f3d98b}
+#msg{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);padding:10px 18px;border-radius:10px;color:#fff;display:none;z-index:9}
+</style>
+<header><h1>PrintFlow · Simulation de l'atelier</h1><span class="sp"></span><a href="/">Pilotage machines</a><span id="link" class="pill">…</span><a id="a-twin" target="_blank">Jumeau 3D ↗</a><a id="a-wall" target="_blank">Atelier live ↗</a><a id="a-kpi" target="_blank">Tableau de bord ↗</a><button id="key">Clé</button></header>
+<main>
+<div class="mut">Tout ce qui est fait ici passe par l'API de PrintFlow avec ses règles métier. L'application, ses KPI, ses notifications et le jumeau 3D affichent donc la même chose. Rien n'est stocké dans ce site.</div>
+<h2>Indicateurs (lus dans l'application)</h2><div class="kpis" id="kpis"></div>
+<h2>Plan de l'atelier</h2><div class="floor" id="floor"></div>
+<h2>Ordres de fabrication en cours</h2><div id="ofs"></div>
+<h2>Matières premières</h2><div class="card"><table id="stocks"></table></div>
+</main><div id="msg"></div>
+<script>
+const $=s=>document.querySelector(s);let KEY=sessionStorage.getItem('k')||'',APP=localStorage.getItem('app')||'',busy=false;
+const FR={IDLE:'Au repos',RUNNING:'En marche',STOPPED:'Arrêtée',ERROR:'Erreur',MAINTENANCE:'Maintenance'};
+$('#key').onclick=()=>{KEY=prompt("Clé d'accès (si protégé)")||'';sessionStorage.setItem('k',KEY)};
+function toast(t,ok){const m=$('#msg');m.textContent=t;m.style.background=ok?'#1f5f3a':'#8f2a1c';m.style.display='block';setTimeout(()=>m.style.display='none',4000)}
+async function play(scenario,params){if(busy)return;busy=true;try{const r=await fetch('/api/play',{method:'POST',headers:{'Content-Type':'application/json','X-Twin-Key':KEY},body:JSON.stringify({scenario,params})});const j=await r.json();toast(j.message||j.error,r.ok)}catch(e){toast('Erreur réseau',false)}busy=false;load()}
+function pct(a,b){return b?Math.min(100,Math.round(100*a/b)):0}
+function render(w,st){
+ const k=w.kpis||{},m=k.machinesByStatus||{};
+ $('#kpis').innerHTML=[['Taux de conformité',k.conformityRate!=null?(k.conformityRate*(k.conformityRate<=1?100:1)).toFixed(1)+' %':'—'],['Contrôlés / défauts',(k.inspected??'—')+' / '+(k.defects??'—')],['OF en retard',k.ofLate??'—'],['Maintenances ouvertes',k.openMaintenance??'—'],
+  ['Machines en marche',m.RUNNING??0],['Machines en erreur',m.ERROR??0],['OF actifs',w.ofs.length],['Matières sous seuil',w.stocks.filter(s=>s.low).length],['Notifications (admin)',k.unreadNotifications??'—']].map(x=>`<div class="kpi"><b>${x[1]}</b><span>${x[0]}</span></div>`).join('');
+ $('#floor').innerHTML=(st.machines||[]).map(x=>{const l=x.last||{};return `<div class="tile ${l.status||'IDLE'}"><b>${x.code}</b><br><span>${FR[l.status]||'—'} · ${l.temperature??'—'} °C · compteur ${l.counter??'—'}</span></div>`}).join('');
+ $('#ofs').innerHTML=w.ofs.map(o=>`<div class="card"><b>${o.reference}</b> <span class="mut">commande ${o.orderNumber||'—'} · ${o.status} · échéance ${o.dueDate||'—'}</span>
+  <div class="bar"><i style="width:${pct(o.good+o.rejected,o.planned)}%"></i></div><span class="mut">${o.good} bonnes + ${o.rejected} rebuts / ${o.planned} prévues</span><div>${o.operations.map(p=>`<span class="op ${p.status}">${p.seq}. ${p.name} · ${p.status}</span>`).join('')}</div>
+  <div style="margin-top:8px">${o.status==='PLANNED'?`<button class="pri" onclick="play('advance_of',{of:'${o.id}'})">Lancer (réserve le stock)</button>`:''}${o.status==='RELEASED'?`<button class="pri" onclick="play('advance_of',{of:'${o.id}'})">Démarrer</button>`:''}
+  ${o.status==='IN_PROGRESS'?`<button class="pri" onclick="play('step_operation',{of:'${o.id}'})">Avancer l'opération</button> <button onclick="play('step_operation',{of:'${o.id}',rejects:2})">Terminer avec 2 rebuts</button> <button onclick="play('quality_check',{of:'${o.id}',inspected:20,defects:0})">Contrôle OK</button> <button onclick="play('quality_check',{of:'${o.id}',inspected:20,defects:4})">Contrôle avec 4 défauts</button>`:''}
+  ${APP?` <a target="_blank" href="${APP}/production/${o.id}">Voir dans PrintFlow ↗</a>`:''}</div></div>`).join('')||'<div class="card mut">Aucun ordre de fabrication actif. Confirmez une commande dans PrintFlow, il apparaît ici.</div>';
+ $('#stocks').innerHTML='<tr><th>SKU</th><th>Matière</th><th>En stock</th><th>Réservé</th><th>Dispo</th><th>Seuil</th><th></th></tr>'+w.stocks.map(s=>`<tr><td>${s.sku}</td><td>${s.name}</td><td>${s.onHand} ${s.unit}</td><td>${s.reserved}</td><td class="${s.low?'low':''}">${s.available}${s.low?' (bas)':''}</td><td>${s.min}</td>
+  <td><button onclick="play('consume_stock',{materialId:'${s.materialId}',quantity:${Math.max(1,Math.round(s.onHand*0.2))}})">Consommer 20 %</button> <button onclick="play('receive_stock',{materialId:'${s.materialId}',quantity:${Math.max(1,Math.round(s.min*3))}})">Réceptionner</button></td></tr>`).join('');
+ if(APP){$('#a-twin').href=APP+'/twin';$('#a-wall').href=APP+'/wall';$('#a-kpi').href=APP+'/'}
+}
+async function load(){try{const [w,st]=await Promise.all([fetch('/api/workshop').then(r=>r.json()),fetch('/api/state').then(r=>r.json())]);if(w.error)throw new Error(w.error);if(st.appUrl&&!APP){APP=st.appUrl;localStorage.setItem('app',APP)}
+ $('#link').textContent='Lien PrintFlow : OK';$('#link').className='pill ok';render(w,st)}catch(e){$('#link').textContent='Lien PrintFlow : '+String(e.message).slice(0,50);$('#link').className='pill ko'}}
+load();setInterval(()=>{if(!busy)load()},4000);
+</script></html>

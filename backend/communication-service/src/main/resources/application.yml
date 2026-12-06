@@ -1,0 +1,28 @@
+server:
+  port: ${SERVER_PORT:8092}
+spring:
+  application:
+    name: communication-service
+  datasource:
+    url: ${COMMUNICATION_DB_URL:jdbc:postgresql://localhost:5432/printflow_communication}
+    username: ${COMMUNICATION_DB_USER:printflow_communication}
+    password: ${COMMUNICATION_DB_PASSWORD:}
+  flyway:
+    enabled: true
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${KEYCLOAK_ISSUER_URI:http://localhost:9080/realms/PRINTFLOW}
+          jwk-set-uri: ${KEYCLOAK_JWK_SET_URI:http://localhost:9080/realms/PRINTFLOW/protocol/openid-connect/certs}
+          audiences: ${KEYCLOAK_AUDIENCE:printflow-api}
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+printflow:
+  services:
+    notification: ${NOTIFICATION_SERVICE_URL:http://localhost:8091}
+    customer: ${CUSTOMER_SERVICE_URL:http://localhost:8081}
+    production: ${PRODUCTION_SERVICE_URL:http://localhost:8084}
