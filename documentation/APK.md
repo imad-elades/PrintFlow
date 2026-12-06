@@ -26,4 +26,15 @@ cd android
 ```
 
 L'APK généré se trouve dans `mobile/android/app/build/outputs/apk/release/app-release.apk`.
-Le keystore de signature de test est conservé **hors du dépôt** (non commité, `*.keystore` / `*.jks` dans `.gitignore`).
+
+## Signature de test (hors dépôt)
+
+Générez un keystore **en dehors du dépôt** (par ex. dans `~/.android/`) et passez ses informations par variables d'environnement au moment du build (`*.keystore` et `*.jks` sont dans `.gitignore`, aucun mot de passe n'est stocké dans le dépôt) :
+```bash
+keytool -genkeypair -v -keystore "$HOME/.android/printflow-release-test.keystore" -alias printflow-release -keyalg RSA -keysize 2048 -validity 10000
+export PRINTFLOW_KEYSTORE_PATH="$HOME/.android/printflow-release-test.keystore"
+export PRINTFLOW_KEY_ALIAS="printflow-release"
+export PRINTFLOW_KEYSTORE_PASS="<votre-mot-de-passe>"
+export PRINTFLOW_KEY_PASS="$PRINTFLOW_KEYSTORE_PASS"
+cd mobile/android && ./gradlew assembleRelease
+```

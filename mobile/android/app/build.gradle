@@ -124,15 +124,22 @@ android {
             keyAlias 'androiddebugkey'
             keyPassword 'android'
         }
+        release {
+            def ksPath = System.getenv('PRINTFLOW_KEYSTORE_PATH')
+            if (ksPath) {
+                storeFile file(ksPath)
+                storePassword System.getenv('PRINTFLOW_KEYSTORE_PASS')
+                keyAlias System.getenv('PRINTFLOW_KEY_ALIAS') ?: 'printflow-release'
+                keyPassword System.getenv('PRINTFLOW_KEY_PASS') ?: System.getenv('PRINTFLOW_KEYSTORE_PASS')
+            }
+        }
     }
     buildTypes {
         debug {
             signingConfig signingConfigs.debug
         }
         release {
-            // Caution! In production, you need to generate your own keystore file.
-            // see https://reactnative.dev/docs/signed-apk-android.
-            signingConfig signingConfigs.debug
+            signingConfig System.getenv('PRINTFLOW_KEYSTORE_PATH') ? signingConfigs.release : signingConfigs.debug
             shrinkResources (findProperty('android.enableShrinkResourcesInReleaseBuilds')?.toBoolean() ?: false)
             minifyEnabled enableProguardInReleaseBuilds
             proguardFiles getDefaultProguardFile("proguard-android.txt"), "proguard-rules.pro"

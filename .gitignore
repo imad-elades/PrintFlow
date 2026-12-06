@@ -8,3 +8,6 @@ __pycache__/
 .expo/
 test-results/
 playwright-report/
+*.keystore
+*.jks
+keystore.properties
