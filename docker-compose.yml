@@ -13,7 +13,7 @@ x-service: &service
     keycloak: { condition: service_healthy }
     keycloak-init: { condition: service_completed_successfully }
   environment: &service-env
-    KEYCLOAK_ISSUER_URI: http://localhost:9080/realms/PRINTFLOW
+    KEYCLOAK_ISSUER_URI: ${KEYCLOAK_ISSUER_URI:-http://localhost:9080/realms/PRINTFLOW}
     KEYCLOAK_JWK_SET_URI: http://keycloak:8080/realms/PRINTFLOW/protocol/openid-connect/certs
     KEYCLOAK_AUDIENCE: printflow-api
     KEYCLOAK_TOKEN_URI: http://keycloak:8080/realms/PRINTFLOW/protocol/openid-connect/token
@@ -56,7 +56,7 @@ services:
       KC_DB_URL: jdbc:postgresql://postgres:5432/printflow_keycloak
       KC_DB_USERNAME: printflow_keycloak
       KC_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:?}
-      KC_HOSTNAME: http://localhost:9080
+      KC_HOSTNAME: ${KC_HOSTNAME:-http://localhost:9080}
       DEMO_PASSWORD: ${DEMO_PASSWORD:?}
       KC_SMTP_HOST: ${KC_SMTP_HOST:-${SMTP_HOST:-mailpit}}
       KC_SMTP_PORT: ${KC_SMTP_PORT:-${SMTP_PORT:-1025}}

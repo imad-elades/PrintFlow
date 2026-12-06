@@ -1,17 +1,29 @@
-# Installer l'app mobile (APK Android)
+# Installer et construire l'app mobile (APK Android)
 
-Non testé : aucun APK n'a été construit ni installé pendant le développement. Le build Android natif dépasse la mémoire de l'environnement de développement (2 Go). Les deux chemins ci-dessous n'ont pas été exécutés.
+Les URL du gateway et de Keycloak sont lues au moment du build depuis `mobile/.env` (`EXPO_PUBLIC_API_URL`, `EXPO_PUBLIC_KEYCLOAK_URL`, `EXPO_PUBLIC_WEB_URL`), sans IP codée en dur ni `localhost` ni `keycloak:8080`.
 
-L'APK doit connaître l'adresse du gateway (EXPO_PUBLIC_API_URL) et de Keycloak. `10.0.2.2` ne marche que dans l'émulateur Android. Sur un vrai téléphone, il faut une URL joignable (hébergement ou IP du réseau local).
+## Préparer les URLs (téléphone réel sur le même Wi-Fi ou émulateur)
 
-## Option A : GitHub Actions (7 Go de RAM, lien de téléchargement)
-1. Mettre le dossier du projet dans un dépôt GitHub (privé), avec `.github/workflows/android-apk.yml` à la racine du dépôt (le dossier `mobile/` à la racine du dépôt, ou adapter `working-directory`).
-2. Onglet Actions > "Build Android APK" > Run workflow, remplir `api_url` et `keycloak_url`.
-3. Télécharger l'artefact `printflow-apk`, copier l'APK sur le téléphone, autoriser les sources inconnues, installer.
+1. Récupérez l'IP LAN Wi-Fi du PC (`ipconfig` sous Windows, `hostname -I` / `ip -4 addr` sous Linux).
+2. Copiez `mobile/.env.example` vers `mobile/.env` et remplacez `<LAN_IP>` par cette IP LAN :
+   ```env
+   EXPO_PUBLIC_API_URL=http://<LAN_IP>:8080
+   EXPO_PUBLIC_KEYCLOAK_URL=http://<LAN_IP>:9080/realms/PRINTFLOW
+   EXPO_PUBLIC_WEB_URL=http://<LAN_IP>:8080
+   EXPO_PUBLIC_DEV_PASSWORD_LOGIN=false
+   ```
+   - Sur le PC, vérifiez que le pare-feu autorise les ports TCP `8080` (gateway) et `9080` (Keycloak) sur le Wi-Fi.
+   - Si vous utilisez PKCE navigateur depuis le téléphone, configurez également `KC_HOSTNAME=http://<LAN_IP>:9080` et `KEYCLOAK_ISSUER_URI=http://<LAN_IP>:9080/realms/PRINTFLOW` dans le `.env` racine.
 
-## Option B : EAS Build (Expo)
-1. Compte Expo gratuit, `npm i -g eas-cli`, `eas login` (fait par vous, sur votre machine).
-2. Dans `mobile/` : remplacer les URL dans `eas.json`, puis `eas build -p android --profile preview`.
-3. Ouvrir le lien fourni par EAS sur le téléphone et installer l'APK.
+## Build local Gradle (`assembleRelease`)
 
-Connexion : par défaut l'app utilise Keycloak (code + PKCE), jamais testé contre un vrai Keycloak. Le formulaire mot de passe (`EXPO_PUBLIC_DEV_PASSWORD_LOGIN=true`) est réservé aux démos.
+Avec JDK 17 et Android SDK (API 34, Build-Tools 34.0.0) :
+```bash
+cd mobile
+npx expo prebuild --platform android --clean
+cd android
+./gradlew assembleRelease
+```
+
+L'APK généré se trouve dans `mobile/android/app/build/outputs/apk/release/app-release.apk`.
+Le keystore de signature de test est conservé **hors du dépôt** (non commité, `*.keystore` / `*.jks` dans `.gitignore`).

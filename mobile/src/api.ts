@@ -1,4 +1,4 @@
-import { API_URL } from './config';
+import { API_URL, CONFIG_ERROR } from './config';
 
 export class ApiError extends Error { constructor(public status: number, message: string, public body?: any) { super(message); } }
 let tokenGetter: () => Promise<string | null> = async () => null;
@@ -17,6 +17,7 @@ export function errorText(e: any): string {
 }
 
 export async function api<T = any>(method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, body?: any, query?: Record<string, any>): Promise<T> {
+  if (!API_URL) throw new ApiError(0, CONFIG_ERROR ?? 'EXPO_PUBLIC_API_URL non configurée.');
   const token = await tokenGetter();
   const qs = query ? '?' + Object.entries(query).filter(([, v]) => v !== undefined && v !== null && v !== '').map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(String(v))}`).join('&') : '';
   let res: Response;

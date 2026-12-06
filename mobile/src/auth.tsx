@@ -1,7 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import * as AuthSession from 'expo-auth-session';
 import * as WebBrowser from 'expo-web-browser';
-import { CLIENT_ID, KEYCLOAK } from './config';
+import { CLIENT_ID, CONFIG_ERROR, KEYCLOAK } from './config';
 import { storage } from './storage';
 import { parseJwt, rolesOf, isStaff } from './domain';
 
@@ -22,6 +22,7 @@ function toSession(t: { access_token?: string; accessToken?: string; refresh_tok
   return { access, refresh: t.refresh_token ?? t.refreshToken, exp: (claims.exp ?? 0) * 1000 };
 }
 async function tokenCall(body: Record<string, string>) {
+  if (!KEYCLOAK) throw new Error(CONFIG_ERROR ?? 'EXPO_PUBLIC_KEYCLOAK_URL non configurée.');
   const r = await fetch(`${KEYCLOAK}/protocol/openid-connect/token`, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ client_id: CLIENT_ID, ...body }).toString() });
   if (!r.ok) throw new Error(r.status === 401 || r.status === 400 ? 'Identifiants incorrects.' : `Serveur d'identité indisponible (${r.status}).`);
   return r.json();
@@ -30,7 +31,18 @@ async function tokenCall(body: Record<string, string>) {
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [session, setSession] = useState<Session | null>(null); const [ready, setReady] = useState(false);
   const ref = useRef<Session | null>(null); ref.current = session;
-  const discovery = AuthSession.useAutoDiscovery(KEYCLOAK);
+  const discovery = useMemo<AuthSession.DiscoveryDocument | null>(
+    () =>
+      KEYCLOAK
+        ? {
+            authorizationEndpoint: `${KEYCLOAK}/protocol/openid-connect/auth`,
+            tokenEndpoint: `${KEYCLOAK}/protocol/openid-connect/token`,
+            revocationEndpoint: `${KEYCLOAK}/protocol/openid-connect/revoke`,
+            endSessionEndpoint: `${KEYCLOAK}/protocol/openid-connect/logout`,
+          }
+        : null,
+    [],
+  );
   const [request, , prompt] = AuthSession.useAuthRequest({ clientId: CLIENT_ID, redirectUri, scopes: ['openid', 'profile', 'email'], usePKCE: true }, discovery);
 
   const save = useCallback(async (s: Session | null) => { setSession(s); if (s) await storage.set(KEY, JSON.stringify(s)); else await storage.del(KEY); }, []);
@@ -54,7 +66,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const s = toSession(await tokenCall({ grant_type: 'password', username, password, scope: 'openid profile email' })); await save(s); return s.access;
   }, [save]);
   const logout = useCallback(async () => { const rt = ref.current?.refresh;
-    if (rt) { try { await fetch(`${KEYCLOAK}/protocol/openid-connect/logout`, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ client_id: CLIENT_ID, refresh_token: rt }).toString() }); } catch { /* offline: local sign-out still happens */ } }
+    if (rt && KEYCLOAK) { try { await fetch(`${KEYCLOAK}/protocol/openid-connect/logout`, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ client_id: CLIENT_ID, refresh_token: rt }).toString() }); } catch { /* offline: local sign-out still happens */ } }
     await save(null); }, [save]);
 
   const value = useMemo<AuthCtx>(() => {

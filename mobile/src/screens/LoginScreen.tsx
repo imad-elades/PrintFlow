@@ -3,7 +3,7 @@ import { View, Text } from 'react-native';
 import { Screen, Button, Field, ErrorBox, P } from '../ui';
 import { useAuth } from '../auth';
 import { useTheme } from '../theme';
-import { DEV_PASSWORD_LOGIN } from '../config';
+import { CONFIG_ERROR, DEV_PASSWORD_LOGIN } from '../config';
 
 export default function LoginScreen() {
   const { loginPkce, loginPassword, pkceReady } = useAuth(); const t = useTheme();
@@ -15,7 +15,7 @@ export default function LoginScreen() {
       <Text style={{ color: t.ink, fontSize: 38, lineHeight: 42, fontWeight: '700', fontFamily: 'serif', marginTop: 10 }}>Votre marque sur chaque textile.</Text>
       <Text style={{ color: t.text2, fontSize: 16, marginTop: 12, lineHeight: 23 }}>Commandez, payez et suivez la fabrication de vos impressions. Pour les équipes : tâches, stocks et machines de l'atelier.</Text>
     </View>
-    <ErrorBox text={err} />
+    <ErrorBox text={err || CONFIG_ERROR || ''} />
     <Button label="Se connecter" onPress={() => run(loginPkce)} busy={busy} disabled={!pkceReady} />
     <P small color={t.text2} style={{ marginTop: 10, textAlign: 'center' }}>Connexion sécurisée via Keycloak (PKCE). Aucun mot de passe n'est stocké dans l'application.</P>
     {DEV_PASSWORD_LOGIN && <View style={{ marginTop: 28 }}><P bold>Mode démo</P><P small color={t.text2}>Connexion directe (développement uniquement).</P>
