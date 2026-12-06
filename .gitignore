@@ -11,3 +11,4 @@ playwright-report/
 *.keystore
 *.jks
 keystore.properties
+.vscode
