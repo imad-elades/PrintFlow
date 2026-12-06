@@ -67,3 +67,11 @@ RG01 to RG11 are implemented in the services and covered by tests (see documenta
 1. Start the model server on the PC so that it listens on all interfaces, not only 127.0.0.1 (Ollama: set the environment variable OLLAMA_HOST=0.0.0.0 and restart it; LM Studio: enable "Serve on local network").
 2. In the app, as admin, open "Assistant IA", type OpenAI-compatible, base URL `http://host.docker.internal:11434/v1` (Ollama) or `http://host.docker.internal:1234/v1` (LM Studio), the model name exactly as the server lists it (e.g. `llama3.1`), an API key of any text (or empty), then Tester.
 3. `ASSISTANT_ALLOW_LOCAL_MODELS` must be true (default in .env.example). If Tester says the host cannot be resolved, the model server is not reachable from Docker: check the firewall and step 1.
+
+## Email & SMTP (Dev Mailpit / Production)
+- **Local dev (Mailpit)**: `docker compose up -d` starts `mailpit` (`axllent/mailpit`) on SMTP port `1025` (internal host `mailpit:1025`) and Web UI `http://localhost:8025` (configurable via `MAILPIT_UI_PORT`). Both Keycloak (`verifyEmail` + `smtpServer`, synced automatically by `keycloak-init`) and `payment-service` route verification, activation, and payment receipt emails into Mailpit.
+- **Production SMTP**: Configure a real provider (Resend, SendGrid, Mailgun, Amazon SES, OVH, etc.) in `.env` (never commit secrets):
+  - `SMTP_HOST`, `SMTP_PORT` (typically `587` with STARTTLS or `465` with SSL)
+  - `SMTP_USER`, `SMTP_PASSWORD`
+  - `SMTP_AUTH=true`, `SMTP_STARTTLS=true`, `SMTP_FROM="PrintFlow <no-reply@your-domain.com>"`
+  - Optional Keycloak overrides: `KC_SMTP_HOST`, `KC_SMTP_PORT`, `KC_SMTP_FROM` (bare email address), `KC_SMTP_USER`, `KC_SMTP_PASSWORD`, `KC_SMTP_AUTH`, `KC_SMTP_STARTTLS`, `KC_SMTP_SSL`.

@@ -31,3 +31,6 @@ management:
 springdoc:
   api-docs:
     path: /v3/api-docs
+
+printflow:
+  public-base-url: ${PUBLIC_BASE_URL:http://localhost:8080}

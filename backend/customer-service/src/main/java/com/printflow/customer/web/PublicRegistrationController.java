@@ -11,12 +11,16 @@ import java.security.SecureRandom;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Pattern;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.util.UriComponentsBuilder;
 
 /**
  * Public self-registration of a customer account (no token). Creates the Keycloak user with ROLE_CUSTOMER only
@@ -27,6 +31,7 @@ import org.springframework.web.client.RestClient;
 @RestController
 @RequestMapping("/api/public")
 public class PublicRegistrationController {
+    private static final Logger log = LoggerFactory.getLogger(PublicRegistrationController.class);
     private static final Pattern EMAIL = Pattern.compile("^[^@\\s]{1,64}@[^@\\s]+\\.[^@\\s]{2,}$");
     private static final Pattern NAME = Pattern.compile("^[\\p{L}][\\p{L} .'-]{0,59}$");
     private static final Pattern PHONE = Pattern.compile("^[+0-9 ().-]{6,20}$");
@@ -36,15 +41,24 @@ public class PublicRegistrationController {
     private final ServiceTokenProvider tokens;
     private final CustomerRepository customers;
     private final String base;
+    private final String redirectUri;
     private final RestClient http = RestClient.create();
     private final Map<String, Deque<Long>> hits = new ConcurrentHashMap<>();
     private final SecureRandom rnd = new SecureRandom();
 
     public PublicRegistrationController(ServiceTokenProvider tokens, CustomerRepository customers,
+                                        String adminUrl, String realm) {
+        this(tokens, customers, adminUrl, realm, "http://localhost:8080");
+    }
+
+    @Autowired
+    public PublicRegistrationController(ServiceTokenProvider tokens, CustomerRepository customers,
                                         @Value("${printflow.keycloak.admin-url:http://localhost:9080}") String adminUrl,
-                                        @Value("${printflow.keycloak.realm:PRINTFLOW}") String realm) {
+                                        @Value("${printflow.keycloak.realm:PRINTFLOW}") String realm,
+                                        @Value("${printflow.public-base-url:http://localhost:8080}") String publicBaseUrl) {
         this.tokens = tokens; this.customers = customers;
         this.base = adminUrl.replaceAll("/+$", "") + "/admin/realms/" + realm;
+        this.redirectUri = (publicBaseUrl == null || publicBaseUrl.isBlank() ? "http://localhost:8080" : publicBaseUrl).replaceAll("/+$", "") + "/login";
     }
 
     public record Register(String firstName, String lastName, String email, String phone, String accountType,
@@ -126,8 +140,13 @@ public class PublicRegistrationController {
             try { http.delete().uri(base + "/users/" + id).header("Authorization", bearer()).retrieve().toBodilessEntity(); } catch (RuntimeException ignore) { }
             throw new RemoteServiceException("Inscription momentanément indisponible", e);
         }
-        try { http.put().uri(base + "/users/" + id + "/execute-actions-email?lifespan=172800").header("Authorization", bearer()).contentType(MediaType.APPLICATION_JSON).body(List.of("VERIFY_EMAIL")).retrieve().toBodilessEntity(); }
-        catch (RuntimeException ignore) { /* account exists; the user can use "mot de passe oublié" */ }
+        String actionEmailUri = UriComponentsBuilder.fromHttpUrl(base + "/users/" + id + "/execute-actions-email")
+            .queryParam("client_id", "printflow-web")
+            .queryParam("redirect_uri", redirectUri)
+            .queryParam("lifespan", 172800)
+            .toUriString();
+        try { http.put().uri(actionEmailUri).header("Authorization", bearer()).contentType(MediaType.APPLICATION_JSON).body(List.of("VERIFY_EMAIL")).retrieve().toBodilessEntity(); }
+        catch (RuntimeException ex) { log.warn("Failed to send verification email via Keycloak for user {}: {}", id, ex.getMessage()); }
         return ok();
     }
 

@@ -5,6 +5,7 @@
   "sslRequired": "external",
   "registrationAllowed": false,
   "loginWithEmailAllowed": true,
+  "verifyEmail": true,
   "duplicateEmailsAllowed": false,
   "resetPasswordAllowed": true,
   "bruteForceProtected": true,
@@ -558,13 +559,15 @@
     "web-origins"
   ],
   "smtpServer": {
-    "host": "${KC_SMTP_HOST:localhost}",
+    "host": "${KC_SMTP_HOST:mailpit}",
     "port": "${KC_SMTP_PORT:1025}",
     "from": "${KC_SMTP_FROM:no-reply@printflow.local}",
     "fromDisplayName": "PrintFlow",
-    "auth": "false",
-    "ssl": "false",
-    "starttls": "false"
+    "user": "${KC_SMTP_USER:}",
+    "password": "${KC_SMTP_PASSWORD:}",
+    "auth": "${KC_SMTP_AUTH:false}",
+    "ssl": "${KC_SMTP_SSL:false}",
+    "starttls": "${KC_SMTP_STARTTLS:false}"
   },
   "loginTheme": "printflow",
   "accountTheme": "printflow",

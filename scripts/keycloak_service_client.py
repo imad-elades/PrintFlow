@@ -6,7 +6,7 @@ Why a script and not the realm import: Keycloak 26.0.x fails to import a realm f
 Env: KEYCLOAK_URL (default http://localhost:9080), KC_ADMIN, KC_ADMIN_PASSWORD, SERVICE_CLIENT_SECRET.
 Tokens of this client carry ROLE_SERVICE (hardcoded-role mapper) and the printflow-api audience.
 """
-import json, os, sys, time, urllib.error, urllib.parse, urllib.request
+import email.utils, json, os, sys, time, urllib.error, urllib.parse, urllib.request
 
 KC = os.getenv("KEYCLOAK_URL", "http://localhost:9080")
 REALM = "PRINTFLOW"
@@ -59,6 +59,7 @@ def main():
         print("printflow-services created")
     grant_user_admin(tok)
     sync_mobile_client(tok)
+    sync_realm_smtp(tok)
 
 
 def mobile_direct_access_enabled(env=None):
@@ -84,6 +85,51 @@ def sync_mobile_client(tok):
         c["directAccessGrantsEnabled"] = enabled
         s, _ = call("PUT", f"/admin/realms/{REALM}/clients/{c['id']}", c, token=tok)
         print(f"printflow-mobile directAccessGrantsEnabled={enabled}" if s in (200, 204) else f"mobile update failed {s}")
+
+
+def smtp_config_from_env(env=None):
+    """Builds Keycloak realm smtpServer config from KC_SMTP_* (falling back to SMTP_* then Mailpit defaults)."""
+    e = os.environ if env is None else env
+    def pick(*keys, default=""):
+        for k in keys:
+            v = (e.get(k) or "").strip()
+            if v:
+                return v
+        return default
+    def flag(*keys):
+        return "true" if pick(*keys, default="false").lower() in {"true", "1", "yes"} else "false"
+    raw_from = pick("KC_SMTP_FROM", "SMTP_FROM", default="PrintFlow <no-reply@printflow.local>")
+    display, addr = email.utils.parseaddr(raw_from)
+    cfg = {
+        "host": pick("KC_SMTP_HOST", "SMTP_HOST", default="mailpit"),
+        "port": pick("KC_SMTP_PORT", "SMTP_PORT", default="1025"),
+        "from": addr or "no-reply@printflow.local",
+        "fromDisplayName": display or "PrintFlow",
+        "auth": flag("KC_SMTP_AUTH", "SMTP_AUTH"),
+        "ssl": flag("KC_SMTP_SSL", "SMTP_SSL"),
+        "starttls": flag("KC_SMTP_STARTTLS", "SMTP_STARTTLS"),
+    }
+    user = pick("KC_SMTP_USER", "SMTP_USER")
+    pw = e.get("KC_SMTP_PASSWORD") or e.get("SMTP_PASSWORD") or ""
+    if cfg["auth"] == "true" and user:
+        cfg["user"] = user
+        cfg["password"] = pw
+    return cfg
+
+
+def sync_realm_smtp(tok):
+    s, realm = call("GET", f"/admin/realms/{REALM}", token=tok)
+    if s != 200 or not isinstance(realm, dict):
+        print(f"realm fetch failed {s}")
+        return
+    desired_smtp = smtp_config_from_env()
+    if realm.get("verifyEmail") is True and realm.get("smtpServer") == desired_smtp:
+        print(f"realm SMTP already synced ({desired_smtp['host']}:{desired_smtp['port']})")
+        return
+    realm["verifyEmail"] = True
+    realm["smtpServer"] = desired_smtp
+    s, b = call("PUT", f"/admin/realms/{REALM}", realm, token=tok)
+    print(f"realm SMTP synced ({desired_smtp['host']}:{desired_smtp['port']})" if s in (200, 204) else f"realm SMTP update failed {s} {b!r}")
 
 
 def grant_user_admin(tok):
