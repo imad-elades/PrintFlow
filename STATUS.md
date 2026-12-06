@@ -99,3 +99,25 @@ Ajouts : page d'accueil publique, /inscription + POST /api/public/register, thè
 - Video remade as a 38.5 s marketing film (HTML motion graphics rendered frame by frame, wipe transitions, original synthesized music, 8 French voice lines, burned captions + VTT). Source in tools/video-marketing/.
 - Landing: trust strip, FAQ, contact section (mailto form; contact details are PLACEHOLDERS in public/contact.config.ts, badge "À renseigner"), footer columns, reveal animations, header overflow fixed.
 - Not verified: audio listened by a human, real mail sending (mailto only).
+
+## wip30 (Dec 5, audit batch 1) - what was run in the 2 GB sandbox
+Verified (executed):
+- Link audit: every /api path used by web, mobile, twin-site, tools and scripts matches a controller mapping (script in this audit; only twin-site's own /api/state|set|sim|fault|reload|app-view and a deliberate 404 probe have no controller, as expected).
+- Gateway: 16 JUnit tests pass (9 old, 6 BiAccessTest, 1 new metricsAreNotPublic).
+- Mobile: tsc clean, Jest 10/10. Web: production build OK (2 warnings: optional chain NG8107, powerbi-client is CommonJS). Python: compileall OK.
+- Earlier today on this code: JUnit 123/123 all modules, live twin to web/mobile link, Power BI CSV feeds against the live gateway.
+Fixed:
+- SECURITY: gateway /actuator/prometheus, /metrics and any other actuator path were anonymous (anyExchange().permitAll()). Now /actuator/** needs ROLE_ADMIN except health and info. Test added.
+- SECURITY: twin-site refuses to start with PF_PASSWORD set and no TWIN_ADMIN_KEY (anyone could write telemetry as admin). TWIN_ALLOW_OPEN=1 for local demos.
+- Power BI: per-role report access and RLS identity in BiController/BiAccess (compiles, role mapping unit-tested; token flow against real Power BI NOT tested).
+NOT verified (needs Antigravity/his machine): APK build and install, real phone, Power BI Desktop reports, real Keycloak (PKCE), hosting, load/performance tests, full live regression (business_rules 103, payment 74, e2e 29, resilience) this session (box too small: 33 OK then 503s from memory), web unit tests (none exist), Docker compose (never run).
+See documentation/ANTIGRAVITY_PROMPT.md.
+
+## wip31 (Dec 5, audit batch 2, static only: no JVM fits next to the 7 core services in 2 GB)
+Verified (executed):
+- Web: 16 new unit tests (vitest, `npm test` in frontend/web): token claims and role matching, corrupt tokens, errorText, bearer interceptor (only /api, never another host), quantity discount and price rounding, garment tables. 16/16 pass. Production build still OK (initial bundle 643 kB).
+- documentation/ROLE_ROUTE_MATRIX.md generated from the code: 152 routes. Only 8 have no @PreAuthorize: payment webhook/callback x3 and /api/public/register (anonymous by design, signature or rate limit), /api/bi/* (role check in code), assistant status/chat (any signed-in user; context is fetched with the caller's own token, so their role limits the data).
+- npm audit (web): 4 high advisories on @angular/* 18.2.14 (the last 18.x): XSS in i18n, SVG attribute and sanitization bypass cases. Fixed only in a newer major. The code uses none of innerHTML, bypassSecurityTrust, i18n, so the known paths are not reachable today, but upgrade (Angular 20+) is recommended.
+- npm audit (mobile): 55 findings (1 critical in `tar`, mostly Expo/Metro build tooling, not shipped in the app). Run `npx expo install --fix` / upgrade the SDK.
+Fixed: web AuthService forced requireHttps=false for every issuer; now plain http is accepted only for localhost.
+Deferred / not verified: all live suites (see wip30), Maven dependency scan, APK, Power BI, real Keycloak, hosting, load tests, Angular component tests (only pure logic is covered).

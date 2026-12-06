@@ -78,7 +78,7 @@ export class ListPage implements OnInit {
   cfg!: ListConfig;
   newLink?: string;
   rows = signal<any[]>([]); total = signal(0); error = signal(''); info = signal(''); creating = signal(false);
-  q = ''; statusSel = ''; form: Record<string, any> = {}; refs: Record<string, any[]> = {}; names: Record<string, Record<string, string>> = {};
+  q = ''; statusSel = ''; form: Record<string, any> = {}; refs: Record<string, any[] | undefined> = {}; names: Record<string, Record<string, string> | undefined> = {};
   short(v: any) { const t = String(v ?? ''); return t.length > 12 ? t.slice(0, 8) + '…' : t; }
 
   ngOnInit() {

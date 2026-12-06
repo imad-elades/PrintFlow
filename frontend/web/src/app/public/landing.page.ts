@@ -77,7 +77,7 @@ import { ThemeToggleComponent } from './theme-toggle.component';
     <nav class="links" aria-label="Sections"><a href="#presentation">Vidéo</a><a href="#comment">Étapes</a><a href="#catalogue">Catalogue</a><a href="#paiement">Paiement</a><a href="#atelier">Atelier</a><a href="#faq">FAQ</a><a href="#contact">Contact</a></nav>
     <span class="sp"></span>
     <span class="hide-sm"><pf-theme-toggle /></span>
-    <a class="btn ghost" href="javascript:void(0)" (click)="auth.login()" role="button">Connexion</a>
+    <button type="button" class="btn ghost" (click)="auth.login()">Connexion</button>
     <a class="btn primary" routerLink="/inscription">Créer un compte</a>
   </div></header>
 
@@ -193,7 +193,7 @@ import { ThemeToggleComponent } from './theme-toggle.component';
   <footer><div class="wrap"><div class="cols">
     <div><a class="logo" routerLink="/" style="padding:0"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="16" height="7" rx="1.5"/><path d="M7 10v4h10v-4"/><rect x="7" y="14" width="10" height="7" rx="1"/></svg>PrintFlow</a><p style="margin:10px 0 0;max-width:280px;line-height:1.55">Plateforme d'impression textile à la demande, de la commande à la livraison.</p></div>
     <div><h4>Découvrir</h4><a href="#comment">Comment ça marche</a><a href="#catalogue">Catalogue</a><a href="#paiement">Paiement</a><a href="#atelier">Atelier connecté</a></div>
-    <div><h4>Compte</h4><a routerLink="/inscription">Créer un compte</a><a href="javascript:void(0)" (click)="auth.login()">Se connecter</a></div>
+    <div><h4>Compte</h4><a routerLink="/inscription">Créer un compte</a><a href="#" (click)="$event.preventDefault(); auth.login()">Se connecter</a></div>
     <div><h4>Aide</h4><a href="#faq">FAQ</a><a href="#contact">Contact</a></div>
     <div class="legal"><span>© PrintFlow. Tous droits réservés.</span><span>Fabriqué au Maroc</span></div>
   </div></div></footer>

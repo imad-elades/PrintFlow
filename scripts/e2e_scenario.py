@@ -7,6 +7,9 @@ Uses the dev-only 'printflow-cli' client (password grant). Re-runnable: every re
 Exit code 0 only if every step passes (covers AC03-AC10 and the access-denied step of the demo).
 """
 import json, os, sys, time, urllib.error, urllib.parse, urllib.request
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import test_cleanup
+test_cleanup.register_cleanup()
 
 KC = os.getenv("KEYCLOAK_URL", "http://localhost:9080")
 GW = os.getenv("GATEWAY_URL", "http://localhost:8080")

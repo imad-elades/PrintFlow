@@ -18,7 +18,7 @@ export class AuthService {
       responseType: 'code',
       scope: 'openid profile email',
       useSilentRefresh: false,
-      requireHttps: false,        // local development only: Keycloak runs in start-dev on http://localhost:9080
+      requireHttps: !/^http:\/\/(localhost|127\.0\.0\.1)(:|\/)/.test(cfg.issuer),   // plain http is accepted for a local Keycloak only; any other issuer must be https
       showDebugInformation: false,
     };
     this.oauth.configure(auth);

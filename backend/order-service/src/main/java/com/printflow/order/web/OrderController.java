@@ -56,7 +56,7 @@ public class OrderController {
     public OrderDetail retry(@PathVariable UUID id) { return svc.retryProduction(id); }
 
     /** Generic lifecycle transition; the allowed roles depend on the target status (checked in the service). */
-    @PostMapping("/{id}/transition") @PreAuthorize("isAuthenticated()")
+    @PostMapping("/{id}/transition") @PreAuthorize("hasAnyAuthority('ROLE_ADMIN','ROLE_MANAGER','ROLE_SALES','ROLE_PRODUCTION_MANAGER','ROLE_OPERATOR','ROLE_QUALITY','ROLE_SERVICE')")
     public OrderDetail transition(@PathVariable UUID id, @Valid @RequestBody Transition t) {
         OrderStatus to;
         try { to = OrderStatus.valueOf(t.toStatus()); } catch (IllegalArgumentException e) { throw new BadRequestException("Unknown status " + t.toStatus()); }

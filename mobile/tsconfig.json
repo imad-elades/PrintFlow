@@ -1,1 +1,1 @@
-{ "extends": "expo/tsconfig.base", "compilerOptions": { "strict": true } }
+{ "extends": "expo/tsconfig.base", "compilerOptions": { "strict": true, "jsx": "react-native" }, "include": ["App.tsx", "src", "__tests__", "env.d.ts"], "exclude": ["node_modules", "dist"] }

@@ -3,6 +3,9 @@
   TOKEN_FILE=/tmp/tokens.json GATEWAY_URL=http://localhost:8087 MAIL_DIR=/tmp/mails python3 scripts/payment_test.py
 MAIL_DIR is optional (my sandbox sink writes .eml files there); with Mailpit use its web inbox instead."""
 import hashlib, hmac, json, os, sys, time, urllib.error, urllib.request
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import test_cleanup
+test_cleanup.register_cleanup()
 GW = os.getenv("GATEWAY_URL", "http://localhost:8080"); TF = os.getenv("TOKEN_FILE") or sys.exit("TOKEN_FILE required")
 SECRET = os.getenv("PAYMENT_WEBHOOK_SECRET", "dev-only-webhook-secret-change-me"); MAIL_DIR = os.getenv("MAIL_DIR")
 T = json.load(open(TF)); R = []

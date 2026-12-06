@@ -98,6 +98,10 @@ public class PaymentController {
     /** Creates (or reuses) a payment intent for an order. The amount always comes from the order, never from the client. */
     @PostMapping("/intents") @PreAuthorize(PAYER) @ResponseStatus(HttpStatus.CREATED)
     public Map<String, Object> intent(@RequestBody @jakarta.validation.Valid IntentRequest r) {
+        List<Payment> prev = repo.findByOrderIdOrderByCreatedAtDesc(r.orderId());
+        if (!staff() && !prev.isEmpty() && prev.stream().noneMatch(PaymentController::isMine)) {
+            throw new NotFoundException("Commande introuvable");
+        }
         Map<String, Object> o = relay.get(orderUrl, "/api/orders/" + r.orderId());
         if (o == null) throw new NotFoundException("Commande introuvable");
         if (o.get("order") instanceof Map<?, ?> wrapped) o = (Map<String, Object>) wrapped;   // detail endpoint wraps: {order: {...}, items: [...]}
@@ -110,7 +114,6 @@ public class PaymentController {
         else if ("CMI".equals(method) && cmi.configured()) { /* adapter active: hosted-page form created on demand below */ }
         else if (Set.of("CMI", "YOUCANPAY", "PAYPAL").contains(method))
             throw new BadRequestException(METHOD_LABELS.get(method) + " : adaptateur inactif tant que les clés ne sont pas renseignées dans .env.");
-        List<Payment> prev = repo.findByOrderIdOrderByCreatedAtDesc(r.orderId());
         if (prev.stream().anyMatch(p -> p.status == Status.SUCCEEDED)) throw new ConflictException("Order already paid");
         Optional<Payment> open = prev.stream().filter(p -> p.status == Status.REQUIRES_PAYMENT && p.method.equals(method)).findFirst();
         if (open.isPresent()) return view(open.get());
@@ -374,10 +377,14 @@ public class PaymentController {
         return Map.of("sent", sent);
     }
 
+    private static boolean isMine(Payment p) {
+        return CurrentUser.username().equals(p.createdBy)
+                || (CurrentUser.email() != null && CurrentUser.email().equals(p.receiptEmail));
+    }
+
     private Payment own(UUID id) {
         Payment p = repo.findById(id).orElseThrow(() -> new NotFoundException("Payment not found"));
-        if (!staff() && !CurrentUser.username().equals(p.createdBy)
-                && (CurrentUser.email() == null || !CurrentUser.email().equals(p.receiptEmail)))
+        if (!staff() && !isMine(p))
             throw new NotFoundException("Payment not found");   // do not leak existence
         return p;
     }

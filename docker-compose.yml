@@ -13,7 +13,7 @@ x-service: &service
     keycloak: { condition: service_healthy }
     keycloak-init: { condition: service_completed_successfully }
   environment: &service-env
-    KEYCLOAK_ISSUER_URI: http://localhost:9080/realms/PRINTFLOW
+    KEYCLOAK_ISSUER_URI: ${KEYCLOAK_ISSUER_URI:-http://localhost:9080/realms/PRINTFLOW}
     KEYCLOAK_JWK_SET_URI: http://keycloak:8080/realms/PRINTFLOW/protocol/openid-connect/certs
     KEYCLOAK_AUDIENCE: printflow-api
     KEYCLOAK_TOKEN_URI: http://keycloak:8080/realms/PRINTFLOW/protocol/openid-connect/token
@@ -56,8 +56,16 @@ services:
       KC_DB_URL: jdbc:postgresql://postgres:5432/printflow_keycloak
       KC_DB_USERNAME: printflow_keycloak
       KC_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:?}
-      KC_HOSTNAME: http://localhost:9080
+      KC_HOSTNAME: ${KC_HOSTNAME:-http://localhost:9080}
       DEMO_PASSWORD: ${DEMO_PASSWORD:?}
+      KC_SMTP_HOST: ${KC_SMTP_HOST:-${SMTP_HOST:-mailpit}}
+      KC_SMTP_PORT: ${KC_SMTP_PORT:-${SMTP_PORT:-1025}}
+      KC_SMTP_FROM: ${KC_SMTP_FROM:-no-reply@printflow.local}
+      KC_SMTP_USER: ${KC_SMTP_USER:-${SMTP_USER:-}}
+      KC_SMTP_PASSWORD: ${KC_SMTP_PASSWORD:-${SMTP_PASSWORD:-}}
+      KC_SMTP_AUTH: ${KC_SMTP_AUTH:-${SMTP_AUTH:-false}}
+      KC_SMTP_STARTTLS: ${KC_SMTP_STARTTLS:-${SMTP_STARTTLS:-false}}
+      KC_SMTP_SSL: ${KC_SMTP_SSL:-false}
     ports: ["9080:8080"]
     volumes:
       - ./infrastructure/keycloak/printflow-realm.json:/opt/keycloak/data/import/printflow-realm.json:ro
@@ -80,6 +88,23 @@ services:
       KC_ADMIN: ${KC_ADMIN:?}
       KC_ADMIN_PASSWORD: ${KC_ADMIN_PASSWORD:?}
       SERVICE_CLIENT_SECRET: ${SERVICE_CLIENT_SECRET:?set in .env}
+      PRINTFLOW_PROFILE: ${PRINTFLOW_PROFILE:-prod}
+      MOBILE_DIRECT_ACCESS_GRANTS: ${MOBILE_DIRECT_ACCESS_GRANTS:-}
+      SMTP_HOST: ${SMTP_HOST:-mailpit}
+      SMTP_PORT: ${SMTP_PORT:-1025}
+      SMTP_FROM: ${SMTP_FROM:-PrintFlow <no-reply@printflow.local>}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_AUTH: ${SMTP_AUTH:-false}
+      SMTP_STARTTLS: ${SMTP_STARTTLS:-false}
+      KC_SMTP_HOST: ${KC_SMTP_HOST:-}
+      KC_SMTP_PORT: ${KC_SMTP_PORT:-}
+      KC_SMTP_FROM: ${KC_SMTP_FROM:-}
+      KC_SMTP_USER: ${KC_SMTP_USER:-}
+      KC_SMTP_PASSWORD: ${KC_SMTP_PASSWORD:-}
+      KC_SMTP_AUTH: ${KC_SMTP_AUTH:-}
+      KC_SMTP_STARTTLS: ${KC_SMTP_STARTTLS:-}
+      KC_SMTP_SSL: ${KC_SMTP_SSL:-false}
     volumes:
       - ./scripts/keycloak_service_client.py:/init/keycloak_service_client.py:ro
     depends_on:
@@ -92,6 +117,13 @@ services:
     volumes:
       - ./infrastructure/mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
       - mosquitto-data:/mosquitto/data
+
+  mailpit:
+    image: axllent/mailpit:v1.21.8
+    ports:
+      - "127.0.0.1:${SMTP_HOST_PORT:-1025}:1025"
+      - "127.0.0.1:${MAILPIT_UI_PORT:-8025}:8025"
+    restart: unless-stopped
 
   rabbitmq:
     profiles: ["phase2"]
@@ -125,6 +157,7 @@ services:
       CUSTOMER_DB_URL: jdbc:postgresql://postgres:5432/printflow_customer
       CUSTOMER_DB_USER: printflow_customer
       CUSTOMER_DB_PASSWORD: ${CUSTOMER_DB_PASSWORD:?}
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost:8080}
 
   catalog-service:
     <<: *service
@@ -241,7 +274,7 @@ services:
       PAYPAL_MAD_RATE: ${PAYPAL_MAD_RATE:-0.0930}
       CMI_CLIENT_ID: ${CMI_CLIENT_ID:-}
       CMI_STORE_KEY: ${CMI_STORE_KEY:-}
-      SMTP_HOST: ${SMTP_HOST:-localhost}
+      SMTP_HOST: ${SMTP_HOST:-mailpit}
       SMTP_PORT: ${SMTP_PORT:-1025}
       SMTP_USER: ${SMTP_USER:-}
       SMTP_PASSWORD: ${SMTP_PASSWORD:-}

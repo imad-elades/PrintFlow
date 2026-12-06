@@ -7,6 +7,9 @@
 Each check is independent: a failure is printed and counted, the run continues. Exit code 1 if any check fails.
 """
 import json, os, sys, time, urllib.error, urllib.parse, urllib.request
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import test_cleanup
+test_cleanup.register_cleanup()
 
 KC = os.getenv("KEYCLOAK_URL", "http://localhost:9080"); GW = os.getenv("GATEWAY_URL", "http://localhost:8080")
 PWD = os.getenv("DEMO_PASSWORD"); TOKEN_FILE = os.getenv("TOKEN_FILE")

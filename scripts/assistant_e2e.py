@@ -2,6 +2,9 @@
 """Live test of the assistant through the Gateway against scripts/fake_llm_server.py (port 9099).
 No real LLM is involved: this proves configuration, encryption, key forwarding, role-aware context and error paths."""
 import json, os, sys, urllib.request, urllib.error
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import test_cleanup
+test_cleanup.register_cleanup()
 GW = os.getenv("GATEWAY_URL", "http://localhost:8087"); T = json.load(open(os.getenv("TOKEN_FILE", "/tmp/tokens.json")))
 R = []
 def tok(u): v = T[u]; return v if isinstance(v, str) else v["access_token"]

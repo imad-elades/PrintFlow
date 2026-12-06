@@ -6,3 +6,8 @@ dist/
 __pycache__/
 *.log
 .expo/
+test-results/
+playwright-report/
+*.keystore
+*.jks
+keystore.properties

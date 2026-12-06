@@ -35,6 +35,9 @@ spring:
     from: ${SMTP_FROM:PrintFlow <no-reply@printflow.local>}
 
 management:
+  health:
+    mail:
+      enabled: ${MAIL_HEALTH_ENABLED:false}
   endpoints:
     web:
       exposure:

@@ -6,6 +6,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.Map;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Component;
 
 /**
@@ -33,6 +34,7 @@ public class BearerRelayClient {
         try { res = http.send(b.build(), HttpResponse.BodyHandlers.ofString()); }
         catch (Exception e) { throw new TransientRemoteException("Service injoignable (" + baseUrl + ")"); }
         if (res.statusCode() == 404) return null;
+        if (res.statusCode() == 403 || res.statusCode() == 401) throw new AccessDeniedException("Accès refusé à cette ressource");
         if (res.statusCode() >= 300) throw new TransientRemoteException("Service " + baseUrl + " : HTTP " + res.statusCode());
         try { return om.readValue(res.body(), Map.class); }
         catch (Exception e) { throw new TransientRemoteException("Réponse illisible de " + baseUrl); }
