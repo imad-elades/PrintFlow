@@ -5,6 +5,7 @@ import { get, post, page, errorText } from '../api';
 import { useAuth } from '../auth';
 import { ORDER_LABEL, MACHINE_LABEL, TASK_LABEL, money, hasAny } from '../domain';
 import { useTheme } from '../theme';
+import { downloadAndShare } from '../files';
 
 const safe = async <T,>(p: Promise<T>): Promise<T | null> => { try { return await p; } catch { return null; } };
 const PAY_LABEL: Record<string, string> = { SUCCEEDED: 'Payé', FAILED: 'Échoué', REQUIRES_PAYMENT: 'À encaisser', PENDING: 'En attente', REFUNDED: 'Remboursé', TEST_CARD: 'Carte test', COD: 'À la livraison', BANK_TRANSFER: 'Virement', PAYPAL: 'PayPal', CMI: 'CMI', YOUCANPAY: 'YouCan Pay' };
@@ -41,6 +42,8 @@ export function StaffOrdersScreen() {
   const [rows, setRows] = useState<any[] | null>(null); const [err, setErr] = useState(''); const [ref, setRef] = useState(false); const [q, setQ] = useState(''); const [open, setOpen] = useState<string | null>(null); const t = useTheme();
   const load = useCallback(async () => { setRef(true); try { setRows(page(await get('/api/orders', { size: 100 }))); setErr(''); } catch (e) { setErr(errorText(e)); } finally { setRef(false); } }, []);
   useEffect(() => { load(); }, [load]);
+  const { getToken, roles } = useAuth();
+  const pdf = async (o: any, kind: 'order-slip' | 'delivery-note') => { try { const tk = await getToken(); if (!tk) throw new Error('x'); await downloadAndShare(`/api/documents/orders/${o.id}/${kind}.pdf`, `${kind === 'order-slip' ? 'bon-commande' : 'bon-livraison'}-${o.orderNumber}.pdf`, tk); } catch (e: any) { setErr(e?.status ? errorText(e) : 'Téléchargement impossible.'); } };
   const act = async (o: any, a: string) => { try { await post(`/api/orders/${o.id}/${a}`); await load(); } catch (e) { setErr(errorText(e)); } };
   const transition = async (o: any, to: string) => { try { await post(`/api/orders/${o.id}/transition`, { toStatus: to, comment: null }); await load(); } catch (e) { setErr(errorText(e)); } };
   const list = (rows ?? []).filter(o => !q || String(o.orderNumber).toLowerCase().includes(q.toLowerCase()));
@@ -48,13 +51,15 @@ export function StaffOrdersScreen() {
     {rows === null && !err ? <Loading /> : list.length === 0 ? <Empty text="Aucune commande." /> : list.map(o => <Card key={o.id} onPress={() => setOpen(open === o.id ? null : o.id)}>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}><P bold>{o.orderNumber}</P><P bold>{money(o.totalAmount)}</P></View>
       <View style={{ flexDirection: 'row', gap: 8, marginTop: 4 }}><Badge label={ORDER_LABEL[o.status] ?? o.status} tone={o.status === 'CANCELLED' ? 'bad' : o.status === 'DELIVERED' ? 'ok' : 'accent'} /><P small color={t.text2}>{String(o.createdAt ?? '').slice(0, 10)}</P></View>
-      {open === o.id && <View style={{ marginTop: 8 }}>{o.status === 'DRAFT' && <Button label="Confirmer" onPress={() => act(o, 'confirm')} />}{o.status !== 'CANCELLED' && o.status !== 'DELIVERED' && <Button label="Annuler" kind="danger" onPress={() => transition(o, 'CANCELLED')} />}</View>}</Card>)}</Screen>;
+      {open === o.id && <View style={{ marginTop: 8 }}>{hasAny(roles, 'ADMIN', 'MANAGER', 'SALES') && <><Button label="Bon de commande (PDF)" kind="ghost" onPress={() => pdf(o, 'order-slip')} /><Button label="Bon de livraison (PDF)" kind="ghost" onPress={() => pdf(o, 'delivery-note')} /></>}{o.status === 'DRAFT' && <Button label="Confirmer" onPress={() => act(o, 'confirm')} />}{o.status !== 'CANCELLED' && o.status !== 'DELIVERED' && <Button label="Annuler" kind="danger" onPress={() => transition(o, 'CANCELLED')} />}</View>}</Card>)}</Screen>;
 }
 
 export function PaymentsStaffScreen() {
   const [rows, setRows] = useState<any[] | null>(null); const [err, setErr] = useState(''); const [ref, setRef] = useState(false);
   const load = useCallback(async () => { setRef(true); try { setRows(await get('/api/payments')); setErr(''); } catch (e) { setErr(errorText(e)); } finally { setRef(false); } }, []);
   useEffect(() => { load(); }, [load]);
+  const { getToken, roles } = useAuth();
+  const pdf = async (o: any, kind: 'order-slip' | 'delivery-note') => { try { const tk = await getToken(); if (!tk) throw new Error('x'); await downloadAndShare(`/api/documents/orders/${o.id}/${kind}.pdf`, `${kind === 'order-slip' ? 'bon-commande' : 'bon-livraison'}-${o.orderNumber}.pdf`, tk); } catch (e: any) { setErr(e?.status ? errorText(e) : 'Téléchargement impossible.'); } };
   const act = async (p: any, what: string) => { try { await post(`/api/payments/${p.id}/${what}`, what === 'reject-transfer' ? {} : undefined as any); await load(); } catch (e) { setErr(errorText(e)); } };
   return <Screen onRefresh={load} refreshing={ref}><H1>Paiements</H1><Sub>Encaissements à valider (livraison, virement).</Sub><ErrorBox text={err} />
     {rows === null && !err ? <Loading /> : rows?.length === 0 ? <Empty text="Aucun paiement." /> : rows?.map(p => <Card key={p.id}>
@@ -76,7 +81,9 @@ function Body({ children, onRefresh, refreshing }: any) { const t = useTheme(); 
 function useList(url: string, query?: any) {
   const [rows, setRows] = useState<any[] | null>(null); const [err, setErr] = useState(''); const [ref, setRef] = useState(false);
   const load = useCallback(async () => { setRef(true); try { setRows(page(await get(url, query))); setErr(''); } catch (e) { setErr(errorText(e)); } finally { setRef(false); } }, [url]);
-  useEffect(() => { load(); }, [load]); return { rows, err, ref, load, setErr };
+  useEffect(() => { load(); }, [load]);
+  const { getToken, roles } = useAuth();
+  const pdf = async (o: any, kind: 'order-slip' | 'delivery-note') => { try { const tk = await getToken(); if (!tk) throw new Error('x'); await downloadAndShare(`/api/documents/orders/${o.id}/${kind}.pdf`, `${kind === 'order-slip' ? 'bon-commande' : 'bon-livraison'}-${o.orderNumber}.pdf`, tk); } catch (e: any) { setErr(e?.status ? errorText(e) : 'Téléchargement impossible.'); } }; return { rows, err, ref, load, setErr };
 }
 function Tasks() {
   const { rows, err, ref, load, setErr } = useList('/api/production-operations/mine'); const t = useTheme(); const [done, setDone] = useState<Record<string, string>>({}); const [inc, setInc] = useState<Record<string, string>>({});

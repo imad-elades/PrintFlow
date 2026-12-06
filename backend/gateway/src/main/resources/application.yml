@@ -77,6 +77,30 @@ spring:
             - name: CircuitBreaker
               args:
                 name: iot-quality-service
+        - id: notification-service
+          uri: ${NOTIFICATION_SERVICE_URL:http://localhost:8091}
+          predicates:
+            - Path=/api/notifications/**,/api/notifications
+          filters:
+            - name: CircuitBreaker
+              args:
+                name: notification-service
+        - id: communication-service
+          uri: ${COMMUNICATION_SERVICE_URL:http://localhost:8092}
+          predicates:
+            - Path=/api/comm/**
+          filters:
+            - name: CircuitBreaker
+              args:
+                name: communication-service
+        - id: document-service
+          uri: ${DOCUMENT_SERVICE_URL:http://localhost:8093}
+          predicates:
+            - Path=/api/documents/**
+          filters:
+            - name: CircuitBreaker
+              args:
+                name: document-service
         - id: payment-service
           uri: ${PAYMENT_SERVICE_URL:http://localhost:8090}
           predicates:

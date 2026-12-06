@@ -34,6 +34,8 @@ services:
       IOTQUALITY_DB_PASSWORD: ${IOTQUALITY_DB_PASSWORD:?}
       KEYCLOAK_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:?}
       ASSISTANT_DB_PASSWORD: ${ASSISTANT_DB_PASSWORD:?}
+      NOTIFICATION_DB_PASSWORD: ${NOTIFICATION_DB_PASSWORD:?}
+      COMMUNICATION_DB_PASSWORD: ${COMMUNICATION_DB_PASSWORD:?}
       PAYMENT_DB_PASSWORD: ${PAYMENT_DB_PASSWORD:?}
     # host port is configurable: a local PostgreSQL on Windows often already uses 5432
     ports: ["127.0.0.1:${POSTGRES_HOST_PORT:-5433}:5432"]
@@ -144,6 +146,9 @@ services:
       INVENTORY_SERVICE_URL: http://inventory-service:8085
       IOT_QUALITY_SERVICE_URL: http://iot-quality-service:8086
       ASSISTANT_SERVICE_URL: http://assistant-service:8088
+      NOTIFICATION_SERVICE_URL: http://notification-service:8091
+      COMMUNICATION_SERVICE_URL: http://communication-service:8092
+      DOCUMENT_SERVICE_URL: http://document-service:8093
       PAYMENT_SERVICE_URL: http://payment-service:8090
       TWIN_SERVICE_URL: http://digital-twin-service:8089
 
@@ -239,6 +244,48 @@ services:
       PRODUCTION_SERVICE_URL: http://production-service:8084
       INVENTORY_SERVICE_URL: http://inventory-service:8085
       IOT_QUALITY_SERVICE_URL: http://iot-quality-service:8086
+
+  notification-service:
+    <<: *service
+    profiles: ["apps"]
+    build: ./backend/notification-service
+    ports: ["8091:8091"]
+    environment:
+      <<: *service-env
+      NOTIFICATION_DB_URL: jdbc:postgresql://postgres:5432/printflow_notification
+      NOTIFICATION_DB_USER: printflow_notification
+      NOTIFICATION_DB_PASSWORD: ${NOTIFICATION_DB_PASSWORD:?}
+      ORDER_SERVICE_URL: http://order-service:8083
+      PRODUCTION_SERVICE_URL: http://production-service:8084
+      INVENTORY_SERVICE_URL: http://inventory-service:8085
+      IOT_QUALITY_SERVICE_URL: http://iot-quality-service:8086
+
+  communication-service:
+    <<: *service
+    profiles: ["apps"]
+    build: ./backend/communication-service
+    ports: ["8092:8092"]
+    environment:
+      <<: *service-env
+      COMMUNICATION_DB_URL: jdbc:postgresql://postgres:5432/printflow_communication
+      COMMUNICATION_DB_USER: printflow_communication
+      COMMUNICATION_DB_PASSWORD: ${COMMUNICATION_DB_PASSWORD:?}
+      NOTIFICATION_SERVICE_URL: http://notification-service:8091
+      CUSTOMER_SERVICE_URL: http://customer-service:8081
+      PRODUCTION_SERVICE_URL: http://production-service:8084
+
+  document-service:
+    <<: *service
+    profiles: ["apps"]
+    build: ./backend/document-service
+    ports: ["8093:8093"]
+    environment:
+      <<: *service-env
+      ORDER_SERVICE_URL: http://order-service:8083
+      PRODUCTION_SERVICE_URL: http://production-service:8084
+      INVENTORY_SERVICE_URL: http://inventory-service:8085
+      IOT_QUALITY_SERVICE_URL: http://iot-quality-service:8086
+      COMMUNICATION_SERVICE_URL: http://communication-service:8092
 
   digital-twin-service:
     <<: *service

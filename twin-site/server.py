@@ -8,6 +8,7 @@ import json, os, random, threading, time, urllib.parse, urllib.request, hmac
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from datetime import datetime, timezone
 import simulator as sim
+import workshop
 
 GW = os.getenv("PF_GATEWAY", "http://localhost:8087"); KC = os.getenv("PF_KEYCLOAK", "http://localhost:9080")
 REALM = os.getenv("PF_REALM", "PRINTFLOW"); CLIENT = os.getenv("PF_CLIENT", "printflow-cli")
@@ -108,6 +109,10 @@ class H(BaseHTTPRequestHandler):
         if self.path == "/api/app-view":
             try: return self.send(200, app_view())
             except Exception as e: return self.send(502, {"error": str(e)[:200]})
+        if self.path == "/workshop": return self.send(200, open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "workshop.html"), "rb").read(), "text/html; charset=utf-8")
+        if self.path == "/api/workshop":
+            try: return self.send(200, workshop.snapshot(api))
+            except Exception as e: return self.send(502, {"error": str(e)[:200]})
         if self.path == "/health": return self.send(200, {"ok": True})
         self.send(404, {"error": "not found"})
     def do_POST(self):
@@ -118,6 +123,11 @@ class H(BaseHTTPRequestHandler):
         with LOCK:
             try:
                 if self.path == "/api/sim": S["sim"] = bool(b.get("on")); return self.send(200, {"sim": S["sim"]})
+                if self.path == "/api/play":
+                    try: return self.send(200, {"ok": True, "message": workshop.play(api, b.get("scenario"), b.get("params") or {})})
+                    except ValueError as e: return self.send(400, {"error": str(e)})
+                    except urllib.error.HTTPError as e:
+                        return self.send(409, {"error": "PrintFlow a refusé : " + (e.read().decode()[:200] if hasattr(e, "read") else str(e))})
                 if self.path == "/api/reload": load_machines(); return self.send(200, {"machines": len(S["machines"])})
                 c = b.get("code"); st = S["machines"].get(c)
                 if not st: return self.send(404, {"error": "machine inconnue"})

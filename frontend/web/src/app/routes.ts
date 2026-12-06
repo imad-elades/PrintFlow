@@ -18,6 +18,10 @@ import { MyOrdersPage } from './pages/my-orders.page';
 import { PaymentsPage } from './pages/payments.page';
 import { TwinPage } from './pages/twin.page';
 import { InspectionNewPage } from './pages/inspection-new.page';
+import { NotificationsPage } from './modules/notifications';
+import { MessagesPage } from './modules/messages.page';
+import { AgilePage } from './modules/agile.page';
+import { PlanningPage } from './modules/planning.page';
 
 const EMP = ['ADMIN', 'MANAGER', 'SALES', 'PRODUCTION_MANAGER', 'OPERATOR', 'WAREHOUSE', 'QUALITY', 'MAINTENANCE'];
 
@@ -56,19 +60,20 @@ const LISTS: Record<string, ListConfig> = {
     fields: [{ key: 'artworkId', label: 'Visuel (id)', required: true }, { key: 'versionNumber', label: 'N° version', type: 'number', required: true }, { key: 'fileUrl', label: 'URL du fichier', required: true }],
     actions: [{ label: 'Approuver', method: 'POST', url: '/api/artwork-versions/{id}/approve', roles: ['ADMIN', 'SALES'], when: { status: 'PENDING' } },
               { label: 'Rejeter', method: 'POST', url: '/api/artwork-versions/{id}/reject', roles: ['ADMIN', 'SALES'], when: { status: 'PENDING' }, danger: true }] },
-  quotes: { title: 'Devis', endpoint: '/api/quotes',
+  quotes: { title: 'Devis', endpoint: '/api/quotes', exports: [{ label: 'Export CSV', url: '/api/documents/quotes.csv', file: 'devis.csv' }],
     columns: [{ key: 'id', label: 'Devis' }, { key: 'customerId', label: 'Client', ref: { endpoint: '/api/customers', label: 'displayName' } }, status('status'), { key: 'totalAmount', label: 'Total' }, date('validUntil', 'Valide jusqu\'au')],
-    actions: [{ label: 'Envoyer', method: 'POST', url: '/api/quotes/{id}/send', roles: ['ADMIN', 'SALES'], when: { status: 'DRAFT' } },
+    actions: [{ label: 'PDF', method: 'DOWNLOAD', url: '/api/documents/quotes/{id}.pdf', body: { file: 'devis-{id}.pdf' }, roles: ['ADMIN', 'MANAGER', 'SALES'] },
+              { label: 'Envoyer', method: 'POST', url: '/api/quotes/{id}/send', roles: ['ADMIN', 'SALES'], when: { status: 'DRAFT' } },
               { label: 'Accepter → commande', method: 'POST', url: '/api/quotes/{id}/accept', roles: ['ADMIN', 'SALES'], when: { status: 'SENT' } },
               { label: 'Rejeter', method: 'POST', url: '/api/quotes/{id}/reject', roles: ['ADMIN', 'SALES'], when: { status: 'SENT' }, danger: true }] },
-  orders: { title: 'Commandes', endpoint: '/api/orders', link: '/orders', statusFilter: ['DRAFT', 'CONFIRMED', 'IN_PRODUCTION', 'QUALITY_CHECK', 'READY', 'SHIPPED', 'DELIVERED', 'CANCELLED'],
+  orders: { title: 'Commandes', endpoint: '/api/orders', exports: [{ label: 'Export CSV', url: '/api/documents/orders.csv', file: 'commandes.csv' }], link: '/orders', statusFilter: ['DRAFT', 'CONFIRMED', 'IN_PRODUCTION', 'QUALITY_CHECK', 'READY', 'SHIPPED', 'DELIVERED', 'CANCELLED'],
     columns: [{ key: 'orderNumber', label: 'N°' }, { key: 'customerId', label: 'Client', ref: { endpoint: '/api/customers', label: 'displayName' } }, status('status'), { key: 'totalAmount', label: 'Total (MAD)' }, date('requiredDate', 'Livraison souhaitée'), date('createdAt', 'Créée le')] },
-  production: { title: 'Ordres de fabrication', endpoint: '/api/production-orders', link: '/production', statusFilter: ['PLANNED', 'RELEASED', 'IN_PROGRESS', 'PAUSED', 'COMPLETED', 'CANCELLED'],
+  production: { title: 'Ordres de fabrication', endpoint: '/api/production-orders', exports: [{ label: 'Export CSV', url: '/api/documents/production-orders.csv', file: 'ordres-fabrication.csv' }], link: '/production', statusFilter: ['PLANNED', 'RELEASED', 'IN_PROGRESS', 'PAUSED', 'COMPLETED', 'CANCELLED'],
     columns: [{ key: 'reference', label: 'OF' }, { key: 'orderNumber', label: 'Commande' }, status('status'), { key: 'plannedQuantity', label: 'Prévu' }, { key: 'goodQuantity', label: 'Conformes' }, { key: 'rejectedQuantity', label: 'Rebuts' }, date('dueDate', 'Échéance')] },
   workstations: { title: 'Postes de travail', endpoint: '/api/workstations', search: true, canCreate: ['ADMIN', 'PRODUCTION_MANAGER'],
     columns: [{ key: 'code', label: 'Code' }, { key: 'name', label: 'Nom' }, { key: 'machineCode', label: 'Machine' }, { key: 'active', label: 'Actif' }],
     fields: [{ key: 'code', label: 'Code', required: true }, { key: 'name', label: 'Nom', required: true }, { key: 'machineCode', label: 'Machine liée' }] },
-  stocks: { title: 'Stocks', endpoint: '/api/stocks', canCreate: [],
+  stocks: { title: 'Stocks', endpoint: '/api/stocks', canCreate: [], exports: [{ label: 'PDF', url: '/api/documents/stock.pdf', file: 'stock.pdf' }, { label: 'CSV', url: '/api/documents/stock.csv', file: 'stock.csv' }],
     columns: [{ key: 'sku', label: 'SKU' }, { key: 'name', label: 'Article' }, { key: 'onHand', label: 'En stock' }, { key: 'reserved', label: 'Réservé' }, { key: 'available', label: 'Disponible' }, { key: 'minThreshold', label: 'Seuil' }, { key: 'low', label: 'Stock bas', badge: true }, { key: 'unit', label: 'Unité' }] },
   materials: { title: 'Articles de stock', endpoint: '/api/materials', search: true, canCreate: ['ADMIN', 'WAREHOUSE'],
     columns: [{ key: 'sku', label: 'SKU' }, { key: 'name', label: 'Nom' }, { key: 'category', label: 'Catégorie' }, { key: 'unit', label: 'Unité' }, { key: 'minThreshold', label: 'Seuil min' }, { key: 'onHand', label: 'En stock' }],
@@ -83,7 +88,7 @@ const LISTS: Record<string, ListConfig> = {
     columns: [date('recordedAt', 'Horodatage'), { key: 'machineId', label: 'Machine', ref: { endpoint: '/api/machines', label: 'name' } }, status('status'), { key: 'temperature', label: 'Temp. °C' }, { key: 'counter', label: 'Compteur' }, { key: 'speed', label: 'Vitesse' }, { key: 'cycleTimeSeconds', label: 'Cycle (s)' }] },
   events: { title: 'Événements machine', endpoint: '/api/machine-events', canCreate: [],
     columns: [date('occurredAt', 'Date'), { key: 'machineId', label: 'Machine', ref: { endpoint: '/api/machines', label: 'name' } }, { key: 'type', label: 'Type' }, { key: 'severity', label: 'Gravité', badge: true }, { key: 'message', label: 'Message' }] },
-  inspections: { title: 'Inspections qualité', endpoint: '/api/quality-inspections', canCreate: [], newLink: '/quality/new',
+  inspections: { title: 'Inspections qualité', endpoint: '/api/quality-inspections', canCreate: [], exports: [{ label: 'Rapport PDF', url: '/api/documents/quality.pdf', file: 'qualite.pdf' }], newLink: '/quality/new',
     columns: [date('inspectedAt', 'Date'), { key: 'productionOrderId', label: 'OF (id)' }, { key: 'inspectedQuantity', label: 'Inspectés' }, { key: 'defectQuantity', label: 'Défauts' }, { key: 'result', label: 'Résultat', badge: true }, { key: 'inspector', label: 'Inspecteur' }] },
   maintenance: { title: 'Maintenance', endpoint: '/api/maintenance-orders', canCreate: ['ADMIN', 'MAINTENANCE', 'QUALITY', 'PRODUCTION_MANAGER', 'OPERATOR'],
     columns: [date('createdAt', 'Date'), { key: 'machineId', label: 'Machine', ref: { endpoint: '/api/machines', label: 'name' } }, { key: 'title', label: 'Titre' }, { key: 'priority', label: 'Priorité' }, status('status'), { key: 'requestedBy', label: 'Demandeur' }],
@@ -133,6 +138,10 @@ export const routes: Routes = [
   listRoute('maintenance', 'maintenance', ['ADMIN', 'MANAGER', 'PRODUCTION_MANAGER', 'OPERATOR', 'QUALITY', 'MAINTENANCE']),
   { path: 'payments', component: PaymentsPage, canActivate: [roleGuard(['ADMIN', 'MANAGER', 'SALES'])] },
   { path: 'twin', component: TwinPage, canActivate: [roleGuard(['ADMIN', 'MANAGER', 'PRODUCTION_MANAGER', 'OPERATOR', 'QUALITY', 'MAINTENANCE'])] },
+  { path: 'notifications', component: NotificationsPage, canActivate: [roleGuard(EMP)] },
+  { path: 'messages', component: MessagesPage, canActivate: [roleGuard(EMP)] },
+  { path: 'agile', component: AgilePage, canActivate: [roleGuard(EMP)] },
+  { path: 'planning', component: PlanningPage, canActivate: [roleGuard(EMP)] },
   { path: 'users', component: UsersPage, canActivate: [roleGuard(['ADMIN'])] },
   { path: 'assistant-settings', component: AssistantSettingsPage, canActivate: [roleGuard(['ADMIN'])] },
   { path: '**', redirectTo: '' },
@@ -157,6 +166,10 @@ export const NAV: { path: string; label: string; roles: string[] }[] = [
   { path: '/telemetry', label: 'Télémétrie', roles: ['ADMIN', 'MANAGER', 'MAINTENANCE', 'PRODUCTION_MANAGER'] },
   { path: '/inspections', label: 'Qualité', roles: ['ADMIN', 'MANAGER', 'QUALITY', 'PRODUCTION_MANAGER'] },
   { path: '/maintenance', label: 'Maintenance', roles: ['ADMIN', 'MANAGER', 'MAINTENANCE', 'QUALITY', 'PRODUCTION_MANAGER', 'OPERATOR'] },
+  { path: '/messages', label: 'Messagerie', roles: EMP },
+  { path: '/agile', label: 'Agile', roles: EMP },
+  { path: '/planning', label: 'Planning', roles: EMP },
+  { path: '/notifications', label: 'Notifications', roles: EMP },
   { path: '/payments', label: 'Paiements', roles: ['ADMIN', 'MANAGER', 'SALES'] },
   { path: '/users', label: 'Utilisateurs', roles: ['ADMIN'] },
   { path: '/assistant-settings', label: 'Assistant IA', roles: ['ADMIN'] },

@@ -16,7 +16,7 @@ import org.springframework.web.bind.annotation.*;
 @RestController
 @RequestMapping("/api/quotes")
 public class QuoteController {
-    private static final String READ = "hasAnyAuthority('ROLE_ADMIN','ROLE_MANAGER','ROLE_SALES','ROLE_PRODUCTION_MANAGER')";
+    private static final String READ = "hasAnyAuthority('ROLE_ADMIN','ROLE_MANAGER','ROLE_SALES','ROLE_PRODUCTION_MANAGER','ROLE_SERVICE')";
     private static final String WRITE = "hasAnyAuthority('ROLE_ADMIN','ROLE_SALES')";
     private final QuoteService svc;
     public QuoteController(QuoteService svc) { this.svc = svc; }

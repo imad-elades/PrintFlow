@@ -1,0 +1,34 @@
+server:
+  port: ${SERVER_PORT:8091}
+spring:
+  application:
+    name: notification-service
+  datasource:
+    url: ${NOTIFICATION_DB_URL:jdbc:postgresql://localhost:5432/printflow_notification}
+    username: ${NOTIFICATION_DB_USER:printflow_notification}
+    password: ${NOTIFICATION_DB_PASSWORD:}
+  flyway:
+    enabled: true
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${KEYCLOAK_ISSUER_URI:http://localhost:9080/realms/PRINTFLOW}
+          jwk-set-uri: ${KEYCLOAK_JWK_SET_URI:http://localhost:9080/realms/PRINTFLOW/protocol/openid-connect/certs}
+          audiences: ${KEYCLOAK_AUDIENCE:printflow-api}
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+notification:
+  watcher:
+    enabled: ${NOTIFICATION_WATCHER_ENABLED:true}
+    interval-ms: ${NOTIFICATION_WATCHER_INTERVAL_MS:20000}
+  retention-days: ${NOTIFICATION_RETENTION_DAYS:60}
+printflow:
+  services:
+    order: ${ORDER_SERVICE_URL:http://localhost:8083}
+    production: ${PRODUCTION_SERVICE_URL:http://localhost:8084}
+    inventory: ${INVENTORY_SERVICE_URL:http://localhost:8085}
+    iot: ${IOT_QUALITY_SERVICE_URL:http://localhost:8086}

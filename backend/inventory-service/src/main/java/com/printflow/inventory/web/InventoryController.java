@@ -18,7 +18,7 @@ import org.springframework.web.bind.annotation.*;
 @RestController
 @RequestMapping("/api")
 public class InventoryController {
-    private static final String READ = "hasAnyAuthority('ROLE_ADMIN','ROLE_MANAGER','ROLE_PRODUCTION_MANAGER','ROLE_WAREHOUSE','ROLE_QUALITY')";
+    private static final String READ = "hasAnyAuthority('ROLE_ADMIN','ROLE_MANAGER','ROLE_PRODUCTION_MANAGER','ROLE_WAREHOUSE','ROLE_QUALITY','ROLE_SERVICE')";
     private static final String WH = "hasAnyAuthority('ROLE_ADMIN','ROLE_WAREHOUSE')";
     private static final String RESERVE = "hasAnyAuthority('ROLE_ADMIN','ROLE_WAREHOUSE','ROLE_PRODUCTION_MANAGER','ROLE_SERVICE')";
     private final InventoryService svc;
