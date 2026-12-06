@@ -35,3 +35,15 @@ export function luhn(num: string): boolean {
   const d = num.replace(/\s/g, ''); if (!/^\d{12,19}$/.test(d)) return false;
   let s = 0; d.split('').reverse().forEach((ch, i) => { let n = +ch; if (i % 2) { n *= 2; if (n > 9) n -= 9; } s += n; }); return s % 10 === 0;
 }
+
+/** Quality inspection body (same rule as the server and the workshop simulation: more than 10 % defects fails). Throws a French message on invalid input. */
+export function inspectionPayload(of: { id: string; orderId?: string } | null, inspected: number, defects: number) {
+  if (!of) throw new Error('Choisissez un ordre de fabrication.');
+  if (!Number.isInteger(inspected) || inspected <= 0) throw new Error('Pièces contrôlées : entier > 0.');
+  if (!Number.isInteger(defects) || defects < 0 || defects > inspected) throw new Error('Défauts : entre 0 et le nombre de pièces contrôlées.');
+  const result = defects * 10 > inspected ? 'FAILED' : 'PASSED';
+  const body: any = { productionOrderId: of.id, inspectedQuantity: inspected, defectQuantity: defects, result, comments: 'Contrôle mobile' };
+  if (of.orderId) body.orderId = of.orderId;
+  if (defects) body.defects = [{ defectType: 'PRINT_MISALIGNMENT', quantity: defects, description: 'Saisi sur mobile' }];
+  return body;
+}
