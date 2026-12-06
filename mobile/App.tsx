@@ -17,6 +17,14 @@ import CartScreen from './src/screens/CartScreen';
 import { MyOrdersScreen, OrderDetailScreen, PayScreen } from './src/screens/OrdersScreen';
 import { DashboardScreen, StaffOrdersScreen, PaymentsStaffScreen, WorkshopScreen } from './src/screens/StaffScreens';
 import ProfileScreen from './src/screens/ProfileScreen';
+import { NotificationsProvider, NotificationsScreen, useCounters } from './src/notifications';
+import { MessagesScreen } from './src/screens/MessagesScreen';
+import { AgileScreen } from './src/screens/AgileScreen';
+import { PlanningScreen } from './src/screens/PlanningScreen';
+import { DocumentsScreen } from './src/screens/DocumentsScreen';
+import { QualityScreen, StockMovesScreen, MaintenanceScreen } from './src/screens/RoleScreens';
+import { MoreScreen } from './src/screens/MoreScreen';
+import { layoutFor, MODULES, Mod } from './src/roles';
 
 const Tab = createBottomTabNavigator(); const Stack = createNativeStackNavigator();
 const icon = (g: React.ComponentProps<typeof Ionicons>['name']) => ({ color, size }: { focused: boolean; color: string; size: number }) => <Ionicons name={g} size={size} color={color} />;
@@ -25,22 +33,30 @@ function ShopStack() { return <Stack.Navigator screenOptions={{ headerShown: fal
 function OrdersStack() { return <Stack.Navigator screenOptions={{ headerShown: false }}><Stack.Screen name="MyOrders" component={MyOrdersScreen} /><Stack.Screen name="OrderDetail" component={OrderDetailScreen} options={{ headerShown: true, title: 'Commande' }} /><Stack.Screen name="Pay" component={PayScreen} options={{ headerShown: true, title: 'Paiement' }} /></Stack.Navigator>; }
 
 function CustomerTabs() {
-  const { lines } = useCart(); const t = useTheme();
+  const { lines } = useCart(); const t = useTheme(); const c = useCounters();
   return <Tab.Navigator screenOptions={{ headerShown: false, tabBarActiveTintColor: t.accent, tabBarStyle: { backgroundColor: t.surface, borderTopColor: t.line } }}>
     <Tab.Screen name="Boutique" component={ShopStack} options={{ tabBarIcon: icon('bag-handle-outline') }} />
     <Tab.Screen name="Panier" component={CartScreen} options={{ tabBarIcon: icon('cart-outline'), tabBarBadge: lines.length || undefined }} />
     <Tab.Screen name="Commandes" component={OrdersStack} options={{ tabBarIcon: icon('cube-outline') }} />
+    <Tab.Screen name="Alertes" component={NotificationsScreen} options={{ tabBarIcon: icon('notifications-outline'), tabBarBadge: c.unread || undefined }} />
     <Tab.Screen name="Profil" component={ProfileScreen} options={{ tabBarIcon: icon('person-circle-outline') }} />
   </Tab.Navigator>;
 }
+const MODULE_SCREEN: Record<Mod, React.ComponentType<any>> = { HOME: DashboardScreen, ORDERS: StaffOrdersScreen, WORKSHOP: WorkshopScreen, QUALITY: QualityScreen, STOCK: StockMovesScreen, MAINT: MaintenanceScreen, PAYMENTS: PaymentsStaffScreen, MESSAGES: MessagesScreen, ALERTS: NotificationsScreen, AGILE: AgileScreen, PLANNING: PlanningScreen, DOCS: DocumentsScreen };
+/** Staff navigation: tabs come from the role matrix (src/roles.ts). The server still enforces every call; this only hides what the role cannot use. */
+function MoreStack({ more }: { more: Mod[] }) {
+  return <Stack.Navigator screenOptions={{ headerShown: false }}>
+    <Stack.Screen name="MoreHome">{({ navigation }) => <MoreScreen more={more} open={k => navigation.navigate(k)} />}</Stack.Screen>
+    {more.map(m => <Stack.Screen key={m} name={m} component={MODULE_SCREEN[m]} options={{ headerShown: true, title: MODULES[m].label }} />)}
+    <Stack.Screen name="PROFILE" component={ProfileScreen} options={{ headerShown: true, title: 'Profil' }} />
+  </Stack.Navigator>;
+}
 function StaffTabs() {
-  const { roles } = useAuth(); const t = useTheme();
+  const { roles } = useAuth(); const t = useTheme(); const c = useCounters(); const { tabs, more } = layoutFor(roles);
+  const badge = (m: Mod) => (m === 'ALERTS' ? c.unread : m === 'MESSAGES' ? c.messages : 0) || undefined;
   return <Tab.Navigator screenOptions={{ headerShown: false, tabBarActiveTintColor: t.accent, tabBarStyle: { backgroundColor: t.surface, borderTopColor: t.line } }}>
-    <Tab.Screen name="Accueil" component={DashboardScreen} options={{ tabBarIcon: icon('stats-chart-outline') }} />
-    {hasAny(roles, 'ADMIN', 'MANAGER', 'SALES', 'PRODUCTION_MANAGER', 'QUALITY') && <Tab.Screen name="Commandes" component={StaffOrdersScreen} options={{ tabBarIcon: icon('cube-outline') }} />}
-    <Tab.Screen name="Atelier" component={WorkshopScreen} options={{ tabBarIcon: icon('construct-outline') }} />
-    {hasAny(roles, 'ADMIN', 'MANAGER', 'SALES') && <Tab.Screen name="Paiements" component={PaymentsStaffScreen} options={{ tabBarIcon: icon('card-outline') }} />}
-    <Tab.Screen name="Profil" component={ProfileScreen} options={{ tabBarIcon: icon('person-circle-outline') }} />
+    {tabs.map(m => <Tab.Screen key={m} name={m} component={MODULE_SCREEN[m]} options={{ title: MODULES[m].label, tabBarIcon: icon(MODULES[m].icon as any), tabBarBadge: badge(m) }} />)}
+    <Tab.Screen name="MORE" options={{ title: 'Plus', tabBarIcon: icon('ellipsis-horizontal-circle-outline') }}>{() => <MoreStack more={more} />}</Tab.Screen>
   </Tab.Navigator>;
 }
 
@@ -50,6 +66,6 @@ function Root() {
   if (!auth.ready) return <View style={{ flex: 1, backgroundColor: t.bg, alignItems: 'center', justifyContent: 'center' }}><ActivityIndicator color={t.accent} /></View>;
   const base = scheme === 'dark' ? DarkTheme : DefaultTheme;
   const nav = { ...base, colors: { ...base.colors, background: t.bg, card: t.surface, text: t.ink, border: t.line, primary: t.accent } };
-  return <NavigationContainer theme={nav}>{!auth.token ? <LoginScreen /> : auth.staff ? <StaffTabs /> : <CustomerTabs />}<StatusBar style={scheme === 'dark' ? 'light' : 'dark'} /></NavigationContainer>;
+  return <NavigationContainer theme={nav}>{!auth.token ? <LoginScreen /> : <NotificationsProvider staff={auth.staff}>{auth.staff ? <StaffTabs /> : <CustomerTabs />}</NotificationsProvider>}<StatusBar style={scheme === 'dark' ? 'light' : 'dark'} /></NavigationContainer>;
 }
 export default function App() { return <SafeAreaProvider><AuthProvider><CartProvider><Root /></CartProvider></AuthProvider></SafeAreaProvider>; }
