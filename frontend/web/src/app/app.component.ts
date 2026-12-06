@@ -4,12 +4,13 @@ import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { AuthService } from './auth.service';
 import { NAV } from './routes';
 import { AssistantChat } from './pages/assistant-chat';
+import { NotificationBell } from './modules/notifications';
 import { ThemeToggleComponent } from './public/theme-toggle.component';
 
 @Component({
   selector: 'pf-root',
   standalone: true,
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, AssistantChat, ThemeToggleComponent],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, AssistantChat, ThemeToggleComponent, NotificationBell],
   styles: [`
     .kbtn { position:fixed; right:18px; bottom:16px; font:12px 'IBM Plex Sans',sans-serif; padding:6px 10px; z-index:5; }
     .veil { position:fixed; inset:0; background:#1c243066; z-index:20; }
@@ -31,6 +32,7 @@ import { ThemeToggleComponent } from './public/theme-toggle.component';
         </nav>
         <div class="who">
                     <span>{{ auth.username }}</span>
+          <pf-bell />
           <pf-theme-toggle />
           <button class="secondary" (click)="auth.logout()">Déconnexion</button>
         </div>

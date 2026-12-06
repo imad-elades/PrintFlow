@@ -5,18 +5,20 @@ import { FormsModule } from '@angular/forms';
 import { DatePipe } from '@angular/common';
 import { ApiService, errorText } from '../api.service';
 import { AuthService } from '../auth.service';
+import { ExportButtons } from '../modules/exports';
 
 const NEXT: Record<string, string[]> = {
   CONFIRMED: ['CANCELLED'], IN_PRODUCTION: ['CANCELLED'], QUALITY_CHECK: ['READY'], READY: ['SHIPPED'], SHIPPED: ['DELIVERED'], DRAFT: ['CANCELLED'],
 };
 
 @Component({
-  selector: 'pf-order-detail', standalone: true, imports: [DecimalPipe, FormsModule, DatePipe],
+  selector: 'pf-order-detail', standalone: true, imports: [DecimalPipe, FormsModule, DatePipe, ExportButtons],
   template: `
   @if (error()) { <div class="error">{{ error() }}</div> }
   @if (d(); as d) {
     <h1>Commande {{ d.order.orderNumber }} <span class="badge">{{ d.order.status }}</span></h1>
     <div class="card">Total : <b>{{ d.order.totalAmount }}</b> MAD · Livraison souhaitée : {{ d.order.requiredDate || 'non précisée' }} · Production liée : {{ d.productionLinked ? 'oui' : 'non' }}</div>
+    @if (auth.hasAny('ADMIN','MANAGER','SALES')) { <pf-export [items]="[{ label: 'Bon de commande', url: '/api/documents/orders/' + d.order.id + '/order-slip.pdf', file: 'bon-commande-' + d.order.orderNumber + '.pdf' }, { label: 'Bon de livraison', url: '/api/documents/orders/' + d.order.id + '/delivery-note.pdf', file: 'bon-livraison-' + d.order.orderNumber + '.pdf' }]" /> }
     <div class="row">
       @if (d.order.status === 'DRAFT' && auth.hasAny('ADMIN','SALES')) { <button (click)="act('confirm')">Confirmer (RG01/RG02)</button> }
       @if (d.order.status === 'CONFIRMED' && !d.productionLinked && auth.hasAny('ADMIN','SALES')) { <button (click)="act('retry-production')">Relancer la création de l'OF</button> }

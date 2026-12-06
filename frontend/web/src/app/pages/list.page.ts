@@ -1,26 +1,29 @@
 import { Component, inject, OnInit, signal } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
+import { HttpClient } from '@angular/common/http';
 import { DatePipe, JsonPipe } from '@angular/common';
 import { ApiService, errorText } from '../api.service';
 import { AuthService } from '../auth.service';
+import { ExportButtons, ExportItem } from '../modules/exports';
 
 export interface Column { key: string; label: string; badge?: boolean; date?: boolean; ref?: { endpoint: string; label: string } }
 export interface Field { key: string; label: string; type?: 'text' | 'number' | 'select' | 'ref'; options?: string[]; required?: boolean; refEndpoint?: string; refLabel?: string }
-export interface Action { label: string; method: 'POST' | 'PUT'; url: string; body?: any; roles: string[]; when?: Record<string, string | string[]>; danger?: boolean }
+export interface Action { label: string; method: 'POST' | 'PUT' | 'DOWNLOAD'; url: string; body?: any; roles: string[]; when?: Record<string, string | string[]>; danger?: boolean }
 export interface ListConfig {
   title: string; endpoint: string; columns: Column[]; search?: boolean; fields?: Field[]; canCreate?: string[]; link?: string; newLink?: string;
-  statusFilter?: string[]; defaultFilter?: Record<string, string>; actions?: Action[];
+  statusFilter?: string[]; exports?: ExportItem[]; defaultFilter?: Record<string, string>; actions?: Action[];
 }
 
 /** One data-driven page used for every simple list / create / action screen. */
 @Component({
   selector: 'pf-list',
   standalone: true,
-  imports: [FormsModule, RouterLink, DatePipe, JsonPipe],
+  imports: [FormsModule, RouterLink, DatePipe, JsonPipe, ExportButtons],
   template: `
     <div class="row" style="justify-content:space-between"><h1>{{ cfg.title }}</h1>
       <div class="row">
+        @if (cfg.exports) { <pf-export [items]="cfg.exports" /> }
         @if (newLink && auth.hasAny('ADMIN','SALES','QUALITY')) { <a class="btn" [routerLink]="newLink">+ Nouveau</a> }
         @if (cfg.fields && canCreate()) { <button (click)="creating.set(!creating())">{{ creating() ? 'Fermer' : '+ Créer' }}</button> }
       </div></div>
@@ -72,13 +75,14 @@ export interface ListConfig {
 })
 export class ListPage implements OnInit {
   private api = inject(ApiService);
+  private http = inject(HttpClient);
   private route = inject(ActivatedRoute);
   private router = inject(Router);
   auth = inject(AuthService);
   cfg!: ListConfig;
   newLink?: string;
   rows = signal<any[]>([]); total = signal(0); error = signal(''); info = signal(''); creating = signal(false);
-  q = ''; statusSel = ''; form: Record<string, any> = {}; refs: Record<string, any[] | undefined> = {}; names: Record<string, Record<string, string> | undefined> = {};
+  q = ''; statusSel = ''; form: Record<string, any> = {}; refs: Record<string, any[]> = {}; names: Record<string, Record<string, string>> = {};
   short(v: any) { const t = String(v ?? ''); return t.length > 12 ? t.slice(0, 8) + '…' : t; }
 
   ngOnInit() {
@@ -117,6 +121,7 @@ export class ListPage implements OnInit {
     return !a.when || Object.entries(a.when).every(([k, v]) => Array.isArray(v) ? v.includes(r[k]) : r[k] === v);
   }
   run(a: Action, r: any) {
+    if (a.method === 'DOWNLOAD') { this.http.get(a.url.replace('{id}', r.id), { responseType: 'blob' }).subscribe({ next: b => { const x = document.createElement('a'); x.href = URL.createObjectURL(b); x.download = (a.body?.file ?? 'document').replace('{id}', String(r.id).slice(0, 8)); x.click(); }, error: e => this.error.set(errorText(e)) }); return; }
     const url = a.url.replace('{id}', r.id);
     this.api.post(url, a.body ?? null).subscribe({
       next: res => { this.info.set(a.label + ' : OK'); this.error.set(''); if (res?.order?.id) this.router.navigate(['/orders', res.order.id]); else this.load(); },

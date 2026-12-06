@@ -1,0 +1,32 @@
+server:
+  port: ${SERVER_PORT:8093}
+spring:
+  application:
+    name: document-service
+  autoconfigure:
+    exclude: org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${KEYCLOAK_ISSUER_URI:http://localhost:9080/realms/PRINTFLOW}
+          jwk-set-uri: ${KEYCLOAK_JWK_SET_URI:http://localhost:9080/realms/PRINTFLOW/protocol/openid-connect/certs}
+          audiences: ${KEYCLOAK_AUDIENCE:printflow-api}
+management:
+  endpoint:
+    health:
+      group:
+        readiness:
+          include: readinessState
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+printflow:
+  company-name: ${COMPANY_NAME:PrintFlow Imprimerie}
+  services:
+    order: ${ORDER_SERVICE_URL:http://localhost:8083}
+    production: ${PRODUCTION_SERVICE_URL:http://localhost:8084}
+    inventory: ${INVENTORY_SERVICE_URL:http://localhost:8085}
+    quality: ${IOT_QUALITY_SERVICE_URL:http://localhost:8086}
+    communication: ${COMMUNICATION_SERVICE_URL:http://localhost:8092}
