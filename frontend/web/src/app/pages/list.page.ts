@@ -3,6 +3,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { HttpClient } from '@angular/common/http';
 import { DatePipe, JsonPipe } from '@angular/common';
+import * as QRCode from 'qrcode';
 import { ApiService, errorText } from '../api.service';
 import { AuthService } from '../auth.service';
 import { ExportButtons, ExportItem } from '../modules/exports';
@@ -11,26 +12,35 @@ export interface Column { key: string; label: string; badge?: boolean; date?: bo
 export interface Field { key: string; label: string; type?: 'text' | 'number' | 'select' | 'ref'; options?: string[]; required?: boolean; refEndpoint?: string; refLabel?: string }
 export interface Action { label: string; method: 'POST' | 'PUT' | 'DOWNLOAD'; url: string; body?: any; roles: string[]; when?: Record<string, string | string[]>; danger?: boolean }
 export interface ListConfig {
-  title: string; endpoint: string; columns: Column[]; search?: boolean; fields?: Field[]; canCreate?: string[]; link?: string; newLink?: string;
+  title: string; endpoint: string; columns: Column[]; search?: boolean; fields?: Field[]; canCreate?: string[]; canEdit?: string[]; qrCode?: boolean; link?: string; newLink?: string;
   statusFilter?: string[]; exports?: ExportItem[]; defaultFilter?: Record<string, string>; actions?: Action[];
 }
 
-/** One data-driven page used for every simple list / create / action screen. */
+/** One data-driven page used for every simple list / create / edit / action screen. */
 @Component({
   selector: 'pf-list',
   standalone: true,
   imports: [FormsModule, RouterLink, DatePipe, JsonPipe, ExportButtons],
   template: `
-    <div class="row" style="justify-content:space-between"><h1>{{ cfg.title }}</h1>
+    <div class="row no-print" style="justify-content:space-between"><h1>{{ cfg.title }}</h1>
       <div class="row">
         @if (cfg.exports) { <pf-export [items]="cfg.exports" /> }
         @if (newLink && auth.hasAny('ADMIN','SALES','QUALITY')) { <a class="btn" [routerLink]="newLink">+ Nouveau</a> }
-        @if (cfg.fields && canCreate()) { <button (click)="creating.set(!creating())">{{ creating() ? 'Fermer' : '+ Créer' }}</button> }
+        @if (cfg.fields && canCreate()) { <button (click)="toggleCreate()">{{ creating() && !editingId() ? 'Fermer' : '+ Créer' }}</button> }
       </div></div>
-    @if (error()) { <div class="error">{{ error() }}</div> }
-    @if (info()) { <div class="info">{{ info() }}</div> }
+    @if (error()) { <div class="error no-print">{{ error() }}</div> }
+    @if (info()) { <div class="info no-print">{{ info() }}</div> }
+    @if (qr(); as q) {
+      <div class="card qr-print-card" style="max-width:340px">
+        <div class="row" style="justify-content:space-between;align-items:flex-start">
+          <div><div style="font-weight:700;font-size:16px">{{ q.name }}</div><div class="muted">SKU : {{ q.sku }} · Code : {{ q.code }}</div></div>
+        </div>
+        <div style="margin:12px 0;text-align:center"><img [src]="q.dataUrl" alt="QR Code" style="width:200px;height:200px;background:#fff;padding:8px;border:1px solid var(--line);border-radius:8px" /></div>
+        <div class="row no-print"><button (click)="printQr()">Imprimer</button><button class="secondary" (click)="qr.set(null)">Fermer</button></div>
+      </div>
+    }
     @if (creating() && cfg.fields) {
-      <div class="card"><div class="form">
+      <div class="card no-print"><div class="form">
         @for (f of cfg.fields; track f.key) {
           <div><label>{{ f.label }}{{ f.required ? ' *' : '' }}</label>
             @if (f.type === 'select') { <select [(ngModel)]="form[f.key]"><option value="">--</option>@for (o of f.options!; track o) { <option [value]="o">{{ o }}</option> }</select> }
@@ -38,16 +48,17 @@ export interface ListConfig {
             @else { <input [type]="f.type === 'number' ? 'number' : 'text'" [(ngModel)]="form[f.key]"> }
           </div>
         }
-        <div><button (click)="create()">Enregistrer</button></div>
+        <div class="row"><button (click)="create()">{{ editingId() ? 'Mettre à jour' : 'Enregistrer' }}</button>
+          @if (editingId()) { <button class="secondary" (click)="cancelEdit()">Annuler</button> }</div>
       </div></div>
     }
-    <div class="row" style="margin-bottom:10px">
+    <div class="row no-print" style="margin-bottom:10px">
       @if (cfg.search) { <input style="max-width:260px" placeholder="Rechercher…" [(ngModel)]="q" (keyup.enter)="load()"> <button class="secondary" (click)="load()">Rechercher</button> }
       @if (cfg.statusFilter) { <select style="max-width:200px" [(ngModel)]="statusSel" (change)="load()"><option value="">Tous les statuts</option>@for (s of cfg.statusFilter; track s) { <option [value]="s">{{ s }}</option> }</select> }
       <span class="muted">{{ total() }} résultat(s)</span>
     </div>
-    <table>
-      <thead><tr>@for (c of cfg.columns; track c.key) { <th>{{ c.label }}</th> } @if (cfg.link || cfg.actions) { <th></th> }</tr></thead>
+    <table class="no-print">
+      <thead><tr>@for (c of cfg.columns; track c.key) { <th>{{ c.label }}</th> } @if (cfg.link || cfg.actions || canEdit() || cfg.qrCode) { <th></th> }</tr></thead>
       <tbody>
         @for (r of rows(); track $index) {
           <tr>
@@ -59,9 +70,11 @@ export interface ListConfig {
                 @else { {{ r[c.key] }} }
               </td>
             }
-            @if (cfg.link || cfg.actions) {
+            @if (cfg.link || cfg.actions || canEdit() || cfg.qrCode) {
               <td><div class="row">
                 @if (cfg.link) { <a [routerLink]="[cfg.link, r.id]">Ouvrir</a> }
+                @if (canEdit()) { <button class="secondary" (click)="startEdit(r)">Modifier</button> }
+                @if (cfg.qrCode) { <button class="secondary" (click)="openQr(r)">QR</button> }
                 @for (a of cfg.actions ?? []; track a.label) {
                   @if (allowed(a) && matches(a, r)) { <button [class.danger]="a.danger" (click)="run(a, r)">{{ a.label }}</button> }
                 }
@@ -82,6 +95,8 @@ export class ListPage implements OnInit {
   cfg!: ListConfig;
   newLink?: string;
   rows = signal<any[]>([]); total = signal(0); error = signal(''); info = signal(''); creating = signal(false);
+  editingId = signal<string | null>(null);
+  qr = signal<{ name: string; sku: string; code: string; dataUrl: string } | null>(null);
   q = ''; statusSel = ''; form: Record<string, any> = {}; refs: Record<string, any[]> = {}; names: Record<string, Record<string, string>> = {};
   short(v: any) { const t = String(v ?? ''); return t.length > 12 ? t.slice(0, 8) + '…' : t; }
 
@@ -96,6 +111,33 @@ export class ListPage implements OnInit {
   }
   allowed(a: Action) { return this.auth.hasAny(...a.roles); }
   canCreate() { return (this.cfg.canCreate ?? []).length > 0 && this.auth.hasAny(...this.cfg.canCreate!); }
+  canEdit() { return (this.cfg.fields?.length ?? 0) > 0 && (this.cfg.canEdit ?? []).length > 0 && this.auth.hasAny(...this.cfg.canEdit!); }
+  toggleCreate() {
+    if (this.editingId()) { this.editingId.set(null); this.form = {}; this.creating.set(true); return; }
+    this.creating.set(!this.creating());
+  }
+  startEdit(r: any) {
+    this.editingId.set(r.id);
+    this.form = { ...r };
+    this.creating.set(true);
+    this.error.set('');
+  }
+  cancelEdit() { this.editingId.set(null); this.form = {}; this.creating.set(false); }
+  async openQr(r: any) {
+    const code = String(r.barcode || r.sku || '').trim();
+    if (!code) { this.error.set('Aucun code ou SKU disponible pour le QR.'); return; }
+    try {
+      const dataUrl = await QRCode.toDataURL(code, { width: 220, margin: 2 });
+      this.qr.set({ name: r.name ?? '', sku: r.sku ?? '', code, dataUrl });
+      this.error.set('');
+    } catch { this.error.set('Impossible de générer le QR code.'); }
+  }
+  printQr() {
+    document.body.classList.add('printing-qr');
+    const cleanup = () => document.body.classList.remove('printing-qr');
+    window.addEventListener('afterprint', cleanup, { once: true });
+    setTimeout(() => { window.print(); setTimeout(cleanup, 500); }, 50);
+  }
   load() {
     const params: Record<string, any> = { size: 50, ...(this.cfg.defaultFilter ?? {}) };
     if (this.q) params['search'] = this.q;
@@ -112,8 +154,11 @@ export class ListPage implements OnInit {
       if (v === undefined || v === '' || v === null) { if (f.required) { this.error.set(`Champ obligatoire : ${f.label}`); return; } continue; }
       body[f.key] = f.type === 'number' ? Number(v) : v;
     }
-    this.api.post(this.cfg.endpoint, body).subscribe({
-      next: () => { this.form = {}; this.creating.set(false); this.info.set('Enregistré.'); this.load(); },
+    const id = this.editingId();
+    if (id && this.form['active'] !== undefined) body['active'] = this.form['active'];
+    const req = id ? this.api.put(`${this.cfg.endpoint}/${id}`, body) : this.api.post(this.cfg.endpoint, body);
+    req.subscribe({
+      next: () => { this.form = {}; this.editingId.set(null); this.creating.set(false); this.info.set(id ? 'Mis à jour.' : 'Enregistré.'); this.load(); },
       error: e => this.error.set(errorText(e)),
     });
   }

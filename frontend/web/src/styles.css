@@ -112,3 +112,9 @@ tbody tr:hover { background:color-mix(in srgb, var(--accent) 7%, var(--surface))
 .error { color:var(--bad); border-color:color-mix(in srgb, var(--bad) 40%, transparent); }
 .info { border-color:color-mix(in srgb, var(--accent) 30%, transparent); }
 .badge.ok, .badge.bad, .badge.warn { border-color:color-mix(in srgb, currentColor 35%, transparent); }
+@media print {
+  body.printing-qr aside.rail, body.printing-qr .no-print { display:none !important; }
+  body.printing-qr .shell { display:block; }
+  body.printing-qr main { padding:0; }
+  body.printing-qr .qr-print-card { box-shadow:none; border:1px solid #000; margin:20px auto; }
+}

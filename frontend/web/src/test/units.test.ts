@@ -4,6 +4,7 @@ import { Injector, runInInjectionContext } from '@angular/core';
 import { OAuthService } from 'angular-oauth2-oidc';
 import { AuthService } from '../app/auth.service';
 import { errorText, authInterceptor } from '../app/api.service';
+import * as QRCode from 'qrcode';
 import { discount, unitPrice, hexOf, contrastOn, SHAPES, PHOTOS, CATEGORY_LABEL } from '../app/garment';
 
 const b64 = (o: unknown) => Buffer.from(JSON.stringify(o)).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -58,6 +59,10 @@ describe('pricing and garment helpers', () => {
   it('unit price is rounded to cents', () => { expect(unitPrice(100, 20, 1)).toBe(120); expect(unitPrice(100, 20, 50)).toBe(114); expect(unitPrice(99.99, 0, 100)).toBe(89.99); });
   it('unknown colours get the neutral grey, names are case-insensitive', () => { expect(hexOf(' Noir ')).toBe('#1d1f24'); expect(hexOf('zzz')).toBe('#c9cfd8'); expect(hexOf('')).toBe('#c9cfd8'); });
   it('text colour contrasts with the background', () => { expect(contrastOn('#ffffff')).toBe('#1f1b16'); expect(contrastOn('#000000')).toBe('#ffffff'); });
+  it('generates an inline PNG data URL QR code for materials', async () => {
+    const url = await QRCode.toDataURL('INK-QR-01');
+    expect(url.startsWith('data:image/png;base64,')).toBe(true);
+  });
   it('every product category has a shape, a photo and a label', () => {
     for (const k of Object.keys(SHAPES)) { expect(PHOTOS[k], k).toBeTruthy(); expect(CATEGORY_LABEL[k], k).toBeTruthy(); }
   });
