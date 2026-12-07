@@ -107,6 +107,8 @@ services:
       KC_SMTP_AUTH: ${KC_SMTP_AUTH:-}
       KC_SMTP_STARTTLS: ${KC_SMTP_STARTTLS:-}
       KC_SMTP_SSL: ${KC_SMTP_SSL:-false}
+      TWIN_BOT_USER: ${TWIN_BOT_USER:-twin-site}
+      TWIN_BOT_PASSWORD: ${TWIN_BOT_PASSWORD:-}
     volumes:
       - ./scripts/keycloak_service_client.py:/init/keycloak_service_client.py:ro
     depends_on:

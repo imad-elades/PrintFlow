@@ -97,6 +97,19 @@ class KeycloakRealmTest(unittest.TestCase):
                     cleaned = val.replace("''", "")
                     self.assertNotIn("'", cleaned, f"Unescaped apostrophe breaks MessageFormat in {rel}:{lineno}: {line}")
 
+    def test_twin_user_roles_least_privilege_and_noop_without_password(self):
+        self.assertNotIn("ROLE_ADMIN", ksc.TWIN_ROLES)
+        for req in ("ROLE_MAINTENANCE", "ROLE_PRODUCTION_MANAGER", "ROLE_WAREHOUSE", "ROLE_QUALITY"):
+            self.assertIn(req, ksc.TWIN_ROLES)
+        orig_call = ksc.call
+        calls = []
+        ksc.call = lambda *a, **kw: calls.append(a) or (200, [])
+        try:
+            ksc.sync_twin_user("tok", {"TWIN_BOT_PASSWORD": ""})
+            self.assertEqual(calls, [])
+        finally:
+            ksc.call = orig_call
+
 
 if __name__ == "__main__":
     unittest.main()

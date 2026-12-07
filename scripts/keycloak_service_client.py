@@ -60,6 +60,7 @@ def main():
     grant_user_admin(tok)
     sync_mobile_client(tok)
     sync_realm_smtp(tok)
+    sync_twin_user(tok)
 
 
 def mobile_direct_access_enabled(env=None):
@@ -143,6 +144,43 @@ def grant_user_admin(tok):
     pick = [{"id": r["id"], "name": r["name"]} for r in roles if r["name"] in wanted]
     s, _ = call("POST", f"/admin/realms/{REALM}/users/{sa['id']}/role-mappings/clients/{rid}", pick, token=tok)
     print("realm-management roles granted" if s in (200, 204) else f"grant failed {s}")
+
+
+TWIN_ROLES = ("ROLE_MAINTENANCE", "ROLE_PRODUCTION_MANAGER", "ROLE_WAREHOUSE", "ROLE_QUALITY")
+
+
+def sync_twin_user(tok, env=None):
+    """Creates/updates the dedicated non-admin twin-site user when TWIN_BOT_PASSWORD is set in env."""
+    e = os.environ if env is None else env
+    pw = (e.get("TWIN_BOT_PASSWORD") or "").strip()
+    if not pw:
+        return
+    username = (e.get("TWIN_BOT_USER") or "twin-site").strip() or "twin-site"
+    s, found = call("GET", f"/admin/realms/{REALM}/users?username={urllib.parse.quote(username)}&exact=true", token=tok)
+    if s != 200:
+        print(f"twin user lookup failed {s}")
+        return
+    if found:
+        uid = found[0]["id"]
+    else:
+        payload = {"username": username, "email": f"{username}@printflow.local", "firstName": "Twin", "lastName": "Site",
+                   "enabled": True, "emailVerified": True, "requiredActions": []}
+        s, b = call("POST", f"/admin/realms/{REALM}/users", payload, token=tok)
+        if s != 201:
+            print(f"twin user create failed {s} {b!r}")
+            return
+        _, found = call("GET", f"/admin/realms/{REALM}/users?username={urllib.parse.quote(username)}&exact=true", token=tok)
+        uid = found[0]["id"]
+    s, _ = call("PUT", f"/admin/realms/{REALM}/users/{uid}/reset-password", {"type": "password", "value": pw, "temporary": False}, token=tok)
+    if s not in (200, 204):
+        print(f"twin user password failed {s}")
+        return
+    s, realm_roles = call("GET", f"/admin/realms/{REALM}/roles", token=tok)
+    if s == 200 and isinstance(realm_roles, list):
+        want = [{"id": r["id"], "name": r["name"]} for r in realm_roles if r.get("name") in TWIN_ROLES]
+        if want:
+            s, _ = call("POST", f"/admin/realms/{REALM}/users/{uid}/role-mappings/realm", want, token=tok)
+            print(f"twin user '{username}' synced with roles {[r['name'] for r in want]}" if s in (200, 204) else f"twin roles failed {s}")
 
 
 if __name__ == "__main__":
