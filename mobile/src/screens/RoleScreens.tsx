@@ -1,12 +1,14 @@
-import React, { useState } from 'react';
-import { Pressable, View } from 'react-native';
-import { Screen, H1, Sub, Card, P, Button, Field, ErrorBox, Loading, Empty, Badge, Kpi, Grid } from '../ui';
+import React, { useRef, useState } from 'react';
+import { Modal, Pressable, View } from 'react-native';
+import { CameraView, useCameraPermissions } from 'expo-camera';
+import { Screen, H1, Sub, Card, P, Button, Field, ErrorBox, Loading, Empty, Badge, Kpi, Grid, Segmented } from '../ui';
 import { get, post, errorText } from '../api';
 import { useAuth } from '../auth';
 import { useTheme } from '../theme';
 import { useList } from '../hooks';
 import { can } from '../roles';
 import { inspectionPayload } from '../domain';
+import { buildStockMovementPayload, lookupMaterialByCode, materialStockView, MoveType } from '../stockScanUtil';
 
 const pct = (v: any) => (Number(v) * 100).toFixed(1).replace('.', ',') + ' %';
 
@@ -26,12 +28,118 @@ export function QualityScreen() {
       <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}><P bold>{x.defectQuantity}/{x.inspectedQuantity} défauts</P><Badge label={x.result} tone={x.result === 'PASSED' ? 'ok' : 'bad'} /></View><P small color={t.text2}>{x.inspector} · {String(x.inspectedAt ?? '').slice(0, 16).replace('T', ' ')}</P></Card>)}</Screen>;
 }
 
-/** Warehouse: stock levels with quick receipt / issue movements. The server refuses an impossible issue. */
+/** Warehouse: stock levels with QR/barcode scanner + manual lookup fallback and quick receipt / issue movements. */
 export function StockMovesScreen() {
-  const t = useTheme(); const { rows, err, ref, load, setErr } = useList('/api/stocks', { size: 200 }); const [q, setQ] = useState<Record<string, string>>({}); const [msg, setMsg] = useState('');
-  const move = async (s: any, type: 'RECEIPT' | 'ISSUE') => { const qty = Number(q[s.materialId] ?? 0); if (!(qty > 0)) { setErr('Saisissez une quantité > 0.'); return; }
-    try { await post('/api/stock-movements', { materialId: s.materialId, type, quantity: qty, reason: 'Mobile' }); setMsg(`${type === 'RECEIPT' ? 'Réception' : 'Sortie'} de ${qty} ${s.unit} : ${s.name}`); setQ({ ...q, [s.materialId]: '' }); await load(); } catch (e) { setErr(errorText(e)); } };
-  return <Screen onRefresh={load} refreshing={ref}><H1>Mouvements de stock</H1><Sub>Réception et sortie de matières.</Sub><ErrorBox text={err} />{msg ? <P color={t.ok}>{msg}</P> : null}
+  const t = useTheme();
+  const { rows, err, ref, load, setErr } = useList('/api/stocks', { size: 200 });
+  const [permission, requestPermission] = useCameraPermissions();
+  const [scanning, setScanning] = useState(false);
+  const scanLock = useRef(false);
+  const [manualCode, setManualCode] = useState('');
+  const [lookingUp, setLookingUp] = useState(false);
+  const [selected, setSelected] = useState<any>(null);
+  const [scanQty, setScanQty] = useState('');
+  const [scanType, setScanType] = useState<MoveType>('RECEIPT');
+  const [q, setQ] = useState<Record<string, string>>({});
+  const [msg, setMsg] = useState('');
+
+  const findByCode = async (rawCode: string) => {
+    setLookingUp(true);
+    setMsg('');
+    const res = await lookupMaterialByCode(rawCode, encoded => get(`/api/materials/by-code/${encoded}`));
+    setLookingUp(false);
+    if (res.error || !res.material) {
+      setErr(res.error || 'Code inconnu.');
+      return;
+    }
+    setErr('');
+    setSelected(res.material);
+    setManualCode(res.code);
+  };
+
+  const openScanner = async () => {
+    setErr('');
+    if (!permission?.granted) {
+      const res = await requestPermission();
+      if (!res.granted) {
+        setErr('Permission caméra refusée : utilisez la saisie manuelle du code ci-dessous.');
+        return;
+      }
+    }
+    scanLock.current = false;
+    setScanning(true);
+  };
+
+  const onBarcodeScanned = ({ data }: { data: string }) => {
+    if (scanLock.current) return;
+    scanLock.current = true;
+    setScanning(false);
+    void findByCode(data);
+  };
+
+  const submitSelected = async () => {
+    try {
+      const payload = buildStockMovementPayload(selected, scanType, scanQty);
+      await post('/api/stock-movements', payload);
+      const view = materialStockView(selected, rows);
+      setMsg(`${scanType === 'RECEIPT' ? 'Réception' : 'Sortie'} de ${payload.quantity} ${view.unit} : ${view.name}`);
+      setScanQty('');
+      setErr('');
+      await load();
+      if (view.sku) {
+        const refreshed = await lookupMaterialByCode(view.barcode ?? view.sku, encoded => get(`/api/materials/by-code/${encoded}`));
+        if (refreshed.material) setSelected(refreshed.material);
+      }
+    } catch (e: any) {
+      setErr(e?.status ? errorText(e) : (e?.message ?? errorText(e)));
+    }
+  };
+
+  const move = async (s: any, type: MoveType) => {
+    try {
+      const payload = buildStockMovementPayload(s, type, q[s.materialId] ?? '', 'Mobile');
+      await post('/api/stock-movements', payload);
+      setMsg(`${type === 'RECEIPT' ? 'Réception' : 'Sortie'} de ${payload.quantity} ${s.unit} : ${s.name}`);
+      setQ({ ...q, [s.materialId]: '' });
+      setErr('');
+      await load();
+    } catch (e: any) {
+      setErr(e?.status ? errorText(e) : (e?.message ?? errorText(e)));
+    }
+  };
+
+  const picked = selected ? materialStockView(selected, rows) : null;
+
+  return <Screen onRefresh={load} refreshing={ref}><H1>Mouvements de stock</H1><Sub>Scan QR / code-barres, réception et sortie de matières.</Sub>
+    <Card>
+      <P bold>Scanner ou rechercher un code</P>
+      <Button label="Scanner" onPress={openScanner} busy={lookingUp} />
+      <View style={{ height: 10 }} />
+      <Field label="Saisie manuelle (code-barres ou SKU)" value={manualCode} onChangeText={setManualCode} placeholder="Ex : 3760000123456 ou INK-01" autoCapitalize="characters" />
+      <Button label="Chercher par code" kind="ghost" busy={lookingUp} onPress={() => findByCode(manualCode)} />
+    </Card>
+    <ErrorBox text={err} />{msg ? <P color={t.ok} style={{ marginBottom: 10 }}>{msg}</P> : null}
+    {picked && <Card style={{ borderColor: t.accent, borderWidth: 2 }}>
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}><P bold>{picked.name}</P>{picked.low && <Badge label="Stock bas" tone="bad" />}</View>
+      <P small color={t.text2}>{picked.sku}{picked.barcode ? ` · code ${picked.barcode}` : ''} · disponible {picked.available} {picked.unit}</P>
+      <View style={{ height: 8 }} />
+      <Segmented items={[{ key: 'RECEIPT' as MoveType, label: 'Réception' }, { key: 'ISSUE' as MoveType, label: 'Sortie' }]} value={scanType} onChange={setScanType} />
+      <Field label={`Quantité (${picked.unit})`} value={scanQty} onChangeText={setScanQty} keyboardType="decimal-pad" placeholder="0" />
+      <View style={{ flexDirection: 'row', gap: 8 }}>
+        <View style={{ flex: 1 }}><Button label={scanType === 'RECEIPT' ? 'Valider réception' : 'Valider sortie'} onPress={submitSelected} /></View>
+        <View style={{ flex: 1 }}><Button label="Effacer" kind="ghost" onPress={() => { setSelected(null); setScanQty(''); }} /></View>
+      </View>
+    </Card>}
+    <Modal visible={scanning} animationType="slide" onRequestClose={() => setScanning(false)}>
+      <View style={{ flex: 1, backgroundColor: '#000' }}>
+        <CameraView style={{ flex: 1 }} facing="back" barcodeScannerSettings={{ barcodeTypes: ['qr', 'code128', 'ean13'] }} onBarcodeScanned={onBarcodeScanned} />
+        <View style={{ padding: 18, backgroundColor: t.surface }}>
+          <P bold>Visez le QR code ou le code-barres de la matière</P>
+          <P small color={t.text2}>Formats : QR, Code 128, EAN-13</P>
+          <Button label="Fermer / Saisie manuelle" kind="ghost" onPress={() => setScanning(false)} />
+        </View>
+      </View>
+    </Modal>
     {rows === null && !err ? <Loading /> : rows?.length === 0 ? <Empty text="Aucune matière." /> : rows?.map(s => <Card key={s.materialId ?? s.sku}>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}><P bold>{s.name}</P>{s.low && <Badge label="Stock bas" tone="bad" />}</View>
       <P small color={t.text2}>{s.sku} · disponible {s.available ?? s.onHand} {s.unit} (seuil {s.minThreshold})</P>
