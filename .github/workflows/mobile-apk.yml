@@ -37,7 +37,6 @@ jobs:
       EXPO_PUBLIC_KEYCLOAK_URL: ${{ inputs.keycloak_url }}
       EXPO_PUBLIC_DEV_PASSWORD_LOGIN: ${{ inputs.dev_password_login }}
       EXPO_PUBLIC_ALLOW_CLEARTEXT: ${{ inputs.allow_cleartext }}
-      NODE_ENV: production
       CI: "true"
     steps:
       - uses: actions/checkout@v4
@@ -54,7 +53,7 @@ jobs:
           java-version: 17
 
       - name: Install dependencies
-        run: npm ci --legacy-peer-deps
+        run: npm ci --include=dev --legacy-peer-deps
 
       - name: Typecheck and tests (stop here if they fail)
         run: |
@@ -62,6 +61,8 @@ jobs:
           npx jest --ci
 
       - name: Generate native Android project
+        env:
+          NODE_ENV: production
         run: npx expo prebuild --platform android --no-install --clean
 
       - name: Allow http:// (only if requested)
@@ -88,11 +89,12 @@ jobs:
       - name: Build release APK
         working-directory: mobile/android
         env:
+          NODE_ENV: production
           PF_KEYSTORE_PATH: ${{ runner.temp }}/release.keystore
           PF_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           PF_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           PF_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: ./gradlew assembleRelease --no-daemon
+        run: chmod +x ./gradlew && ./gradlew assembleRelease --no-daemon
 
       - name: Show APK signature
         run: |
