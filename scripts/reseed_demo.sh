@@ -9,6 +9,9 @@ export KEYCLOAK_URL="${KEYCLOAK_URL:-http://localhost:9080}"
 PY="$(command -v python3 || command -v python)"
 
 "$PY" scripts/seed_demo.py
+if [ "${ENABLE_DEMO_SEED:-false}" = "true" ] || [ "${1:-}" = "--exhaustive" ]; then
+  "$PY" scripts/seed_demo_exhaustive.py
+fi
 
 "$PY" - <<'PYCHECK'
 import json, os, sys, urllib.parse, urllib.request
