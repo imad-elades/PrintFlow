@@ -2,17 +2,23 @@ package com.printflow.odooconnector.sync;
 
 import com.printflow.odooconnector.invoicing.InvoicingProperties;
 import com.printflow.odooconnector.odoo.OdooProperties;
+import com.printflow.odooconnector.payment.PaymentSnapshot;
 import com.printflow.odooconnector.printflow.PrintFlowProperties;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
- * GET /status: is the connector on, with which rules, and what did the last run do. No secret is ever shown.
- * Port bound to 127.0.0.1 in docker-compose.odoo.yml (local operator view).
+ * Local operator view, no secret ever shown. No login: the port is bound to 127.0.0.1 in docker-compose.odoo.yml;
+ * to open it wider, put it behind the gateway (JWT) first.
+ * <ul>
+ *   <li>GET /status: is the connector on, with which rules, what did the last run do, payment summary (F2).</li>
+ *   <li>GET /invoices: the invoice of each delivered order as Odoo sees it (F2), read at the last successful run.</li>
+ * </ul>
  */
 @RestController
 public class StatusController {
@@ -43,6 +49,14 @@ public class StatusController {
         s.put("intervalSeconds", intervalMs / 1000);
         s.put("invoicesCreatedSinceStart", scheduler.createdSinceStart());
         s.put("lastRun", scheduler.lastReport());
+        PaymentSnapshot payments = scheduler.payments();
+        s.put("payments", payments == null ? null : payments.summary());
         return s;
+    }
+
+    @GetMapping("/invoices")
+    public PaymentSnapshot invoices() {
+        PaymentSnapshot payments = scheduler.payments();
+        return payments == null ? new PaymentSnapshot(null, List.of()) : payments;
     }
 }

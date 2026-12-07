@@ -42,7 +42,7 @@ Brancher un **ERP financier (Odoo 17 Community)** à PrintFlow pour gérer ce qu
 | Flux | Déclencheur (lu dans PrintFlow) | Effet dans Odoo | Clé anti-doublon |
 |---|---|---|---|
 | **F1** | Commande `DELIVERED` (`GET /api/orders?status=DELIVERED`) | Client créé/mis à jour, **facture client** (TVA 20 %, MAD ; lignes = libellé, quantité, prix PrintFlow) | `orderNumber` (= `invoice_origin` de la facture) |
-| **F2** | Facture payée dans Odoo | Statut « payée » visible dans `/status` du connecteur (rien n'est écrit dans PrintFlow) | id facture Odoo |
+| **F2** | Facture payée dans Odoo (lu à chaque passage, même requête que F1) | Statut de paiement visible dans le connecteur : résumé dans `/status` (nombre par statut, reste à encaisser), détail par commande dans `/invoices`. Rien n'est écrit dans PrintFlow | n° de commande (`invoice_origin`) |
 | **F3** | Alerte stock (`GET /api/stock-alerts`) | **Demande de prix fournisseur** (brouillon) | SKU + date |
 
 ## 6. Technique

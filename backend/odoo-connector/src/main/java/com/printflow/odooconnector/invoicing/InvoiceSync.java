@@ -1,5 +1,7 @@
 package com.printflow.odooconnector.invoicing;
 
+import com.printflow.odooconnector.payment.InvoiceStatus;
+import com.printflow.odooconnector.payment.InvoiceStatusReader;
 import com.printflow.odooconnector.printflow.PrintFlowModel.OrderSummary;
 import com.printflow.odooconnector.printflow.PrintFlowReader;
 import org.slf4j.Logger;
@@ -7,14 +9,17 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
-import java.util.Set;
+import java.util.Map;
 
 /**
- * Flow F1: every DELIVERED order of PrintFlow gets exactly one invoice in Odoo.
+ * One run over the DELIVERED orders of PrintFlow.
  * <ul>
- *   <li>No state of its own: Odoo is the memory (invoice_origin = order number), so a restart never duplicates.</li>
- *   <li>Orders already invoiced are skipped after one batch question to Odoo, without reading their details.</li>
+ *   <li>F1: every delivered order gets exactly one invoice in Odoo. No state of its own: Odoo is the memory
+ *       (invoice_origin = order number), so a restart never duplicates.</li>
+ *   <li>One batch read of Odoo tells which orders are already invoiced (skipped without reading their details)
+ *       and, for F2, where each of their invoices stands (draft, unpaid, paid...).</li>
  *   <li>One failing order never stops the others (same rule as the team's SourceWatcher); it is retried next run.</li>
  * </ul>
  */
@@ -22,22 +27,42 @@ import java.util.Set;
 public class InvoiceSync {
     private static final Logger log = LoggerFactory.getLogger(InvoiceSync.class);
 
+    /** What a run did (F1) and the invoices of the delivered orders as Odoo sees them (F2), sorted by order number. */
+    public record Outcome(List<InvoiceResult> results, List<InvoiceStatus> invoices) {}
+
     private final PrintFlowReader printflow;
     private final OdooInvoicer invoicer;
+    private final InvoiceStatusReader invoices;
 
-    public InvoiceSync(PrintFlowReader printflow, OdooInvoicer invoicer) {
+    public InvoiceSync(PrintFlowReader printflow, OdooInvoicer invoicer, InvoiceStatusReader invoices) {
         this.printflow = printflow;
         this.invoicer = invoicer;
+        this.invoices = invoices;
     }
 
-    public List<InvoiceResult> syncDeliveredOrders() {
+    public Outcome syncDeliveredOrders() {
         List<OrderSummary> delivered = printflow.deliveredOrders();
-        Set<String> done = invoicer.alreadyInvoiced(delivered.stream().map(OrderSummary::orderNumber).toList());
+        List<String> numbers = delivered.stream().map(OrderSummary::orderNumber).toList();
+        Map<String, InvoiceStatus> known = invoices.forOrders(numbers);
+
         List<InvoiceResult> results = new ArrayList<>();
         for (OrderSummary order : delivered) {
-            results.add(done.contains(order.orderNumber()) ? InvoiceResult.alreadyInvoiced(order.orderNumber()) : sync(order));
+            results.add(known.containsKey(order.orderNumber()) ? InvoiceResult.alreadyInvoiced(order.orderNumber()) : sync(order));
         }
-        return results;
+        if (results.stream().anyMatch(r -> r.status() == InvoiceResult.Status.CREATED)) {
+            known = reread(numbers, known);
+        }
+        return new Outcome(results, known.values().stream().sorted(Comparator.comparing(InvoiceStatus::orderNumber)).toList());
+    }
+
+    /** F2 view including the invoices just created. If Odoo fails right now, the run still counts: they appear next run. */
+    private Map<String, InvoiceStatus> reread(List<String> numbers, Map<String, InvoiceStatus> before) {
+        try {
+            return invoices.forOrders(numbers);
+        } catch (RuntimeException e) {
+            log.warn("Invoice statuses not refreshed after this run, next run will: {}", e.getMessage());
+            return before;
+        }
     }
 
     InvoiceResult sync(OrderSummary order) {

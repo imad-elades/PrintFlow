@@ -8,14 +8,14 @@ import com.printflow.odooconnector.printflow.PrintFlowModel.OrderLine;
 import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
+
+import static com.printflow.odooconnector.odoo.OdooValues.money;
+import static com.printflow.odooconnector.odoo.OdooValues.toInt;
 
 /**
  * Turns one delivered PrintFlow order into a customer invoice in Odoo (CADRAGE flow F1).
@@ -91,26 +91,6 @@ public class OdooInvoicer {
             warnings.add("Amount mismatch: PrintFlow total " + expected + " MAD vs Odoo "
                     + (rules.pricesIncludeTax() ? "total" : "untaxed") + " " + actual + " MAD");
         }
-    }
-
-    /**
-     * Which of these PrintFlow orders already have an invoice in Odoo, in one search per 200 orders
-     * (so a run does not re-read every order of the history in PrintFlow).
-     */
-    public Set<String> alreadyInvoiced(List<String> orderNumbers) {
-        Set<String> done = new HashSet<>();
-        for (int i = 0; i < orderNumbers.size(); i += 200) {
-            List<String> chunk = orderNumbers.subList(i, Math.min(i + 200, orderNumbers.size()));
-            Object rows = odoo.executeKw(MOVE, "search_read", List.of(List.of(
-                    List.of("move_type", "=", "out_invoice"),
-                    List.of("invoice_origin", "in", chunk))), Map.of("fields", List.of("invoice_origin")));
-            if (rows instanceof List<?> l) {
-                for (Object row : l) {
-                    done.add(String.valueOf(((Map<?, ?>) row).get("invoice_origin")));
-                }
-            }
-        }
-        return done;
     }
 
     private Integer findInvoiceFor(String orderNumber) {
@@ -200,14 +180,5 @@ public class OdooInvoicer {
         if (!(ids instanceof List<?> l) || l.isEmpty()) throw new OdooException("Country MA not found in Odoo");
         moroccoId = toInt(l.get(0));
         return moroccoId;
-    }
-
-    private static int toInt(Object o) {
-        if (o instanceof Number n) return n.intValue();
-        throw new OdooException("Unexpected Odoo answer, expected an id: " + o);
-    }
-
-    private static BigDecimal money(Object o) {
-        return o instanceof Number n ? BigDecimal.valueOf(n.doubleValue()).setScale(2, RoundingMode.HALF_UP) : null;
     }
 }

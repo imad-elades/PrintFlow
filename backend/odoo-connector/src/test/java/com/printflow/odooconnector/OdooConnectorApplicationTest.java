@@ -49,4 +49,13 @@ class OdooConnectorApplicationTest {
                 .andReturn().getResponse().getContentAsString();
         assertThat(body).doesNotContain("odoo-secret-value", "bot-secret-value");
     }
+
+    @Test
+    void invoicesAreEmptyUntilAFirstRun() throws Exception {
+        http.perform(get("/invoices"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.readAt").doesNotExist())
+                .andExpect(jsonPath("$.invoices").isEmpty());
+        http.perform(get("/status")).andExpect(jsonPath("$.payments").doesNotExist());
+    }
 }

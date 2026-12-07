@@ -50,9 +50,15 @@ Arrêter : `docker compose -f docker-compose.odoo.yml stop` (PrintFlow continue)
   « Don't have an account? » et laisserait n'importe qui créer un compte. Vérifié par `verify.py`.
 - Utilisateur technique au **moindre privilège** : Utilisateur interne, Création de contacts, Facturation, Achats/Administrateur (plus petit groupe qui autorise la création de produits sans ouvrir les réglages comptables). Pas d'administration Odoo.
 - En production : remplacer le mot de passe du connecteur par une **clé API Odoo** (même paramètre côté JSON-RPC).
+- `/status` et `/invoices` n'ont **pas d'authentification** (vue opérateur locale) : port publié sur `127.0.0.1` uniquement,
+  joignable aussi depuis les réseaux Docker internes. Pour les ouvrir plus largement, les passer d'abord derrière le
+  gateway (JWT, rôle manager). Aucun nom de client n'y figure : numéros de commande et de facture, montants, statuts.
 
 ## Pièges rencontrés (et corrigés)
 
+- Une facture **brouillon** peut déjà porter un numéro (`INV/2026/00001`) : Odoo le *propose* pour la toute première facture
+  d'un journal (pour qu'on puisse changer le format). Ce n'est pas un numéro légal : le connecteur ne l'affiche qu'une fois
+  la facture validée.
 - Relancer `odoo -i <module>` sur un module **déjà installé** recharge ses données ; avec Odoo démarré → verrou sur une tâche planifiée et échec. `init.sh` n'installe donc que les modules **manquants** et ne crée la base que si elle est absente.
 - Un `odoo shell` est un processus séparé : un serveur Odoo démarré gardait en cache les anciens droits. `02_finalize.py` envoie le signal d'invalidation de cache d'Odoo (`registry.signal_changes()`).
 
@@ -68,13 +74,15 @@ Service Spring Boot 3.3 / Java 21 (port 8094), même structure que les autres se
 | `PrintFlowReader` | **Lecture seule** de PrintFlow (uniquement des GET) : commandes `DELIVERED` (toutes les pages), détail d'une commande (lignes), client (nom, ICE) |
 | `KeycloakTokenSource` | Jeton Keycloak mis en cache ; mode `bot-user` (compte `odoo-bot`) ou `service-account` (`PRINTFLOW_AUTH_MODE`, cf. CADRAGE §7 Q3) |
 | `OdooInvoicer` | **Flux F1** : une commande livrée → client Odoo (réf = code PrintFlow, ICE dans `company_registry`) + facture (origine = n° de commande, TVA 20 %). **Jamais deux factures** pour une commande (même annulée). Brouillon par défaut. Contrôle HT Odoo = total PrintFlow |
-| `InvoiceSync` | Parcourt toutes les commandes `DELIVERED` ; demande d'abord à Odoo, **en une requête**, lesquelles sont déjà facturées (leur détail n'est même pas lu) ; une commande en échec n'arrête pas les autres (réessayée au passage suivant) |
+| `InvoiceSync` | Parcourt toutes les commandes `DELIVERED` ; demande d'abord à Odoo, **en une requête**, lesquelles sont déjà facturées (leur détail n'est même pas lu) ; une commande en échec n'arrête pas les autres (réessayée au passage suivant). Relit Odoo seulement s'il vient de créer des factures (pour F2) |
+| `InvoiceStatusReader` | **Lecture seule** d'Odoo, une requête par 200 commandes : la facture de chaque commande (n° légal, état, paiement, reste dû, échéance). Sert à F1 (sauter) **et** à F2 (afficher). Facture annulée puis refaite à la main : la facture vivante l'emporte |
+| `PaymentStatus` | **Flux F2** : traduit `state` + `payment_state` d'Odoo en `DRAFT`, `UNPAID`, `PARTIAL`, `IN_PAYMENT`, `PAID`, `REVERSED`, `CANCELLED` (valeurs brutes d'Odoo conservées à côté) |
 | `SyncScheduler` | Lance `InvoiceSync` toutes les 60 s (`ODOO_SYNC_INTERVAL_MS`), **seulement si** `ODOO_ENABLED=true` ; un passage impossible (PrintFlow ou Odoo injoignable) est noté, pas fatal |
-| `StatusController` | `GET /status` : activé ?, règles (HT/TTC, brouillon), dernier passage (livrées, créées, déjà facturées, échecs + raison). **Aucun secret affiché** |
+| `StatusController` | `GET /status` : activé ?, règles (HT/TTC, brouillon), dernier passage (livrées, créées, déjà facturées, échecs + raison), **résumé des paiements** (nombre par statut, reste à encaisser). `GET /invoices` : la facture de chaque commande livrée. **Aucun secret affiché** |
 | `HttpTimeouts` | Délais de connexion (5 s) et de réponse (30 s) sur tous les appels sortants : un serveur qui ne répond plus fait échouer le passage au lieu de bloquer la synchro pour toujours |
 
 ```sh
-cd backend/odoo-connector && ./mvnw package      # 30 tests (faux Odoo, faux PrintFlow, faux Keycloak, serveur muet)
+cd backend/odoo-connector && ./mvnw package      # 56 tests (faux Odoo, faux PrintFlow, faux Keycloak, serveur muet)
 ```
 
 Vérifié aussi contre le vrai Odoo local : authentification, lecture des taxes, **création de taxe refusée** (moindre privilège),
@@ -102,7 +110,8 @@ Prérequis : stack PrintFlow démarrée (le connecteur rejoint son réseau `prin
 ```sh
 (cd backend/odoo-connector && ./mvnw -q package -DskipTests)
 ODOO_ENABLED=true docker compose -f docker-compose.odoo.yml --profile connector up -d --build odoo-connector
-curl -s http://localhost:8094/status        # état + dernier passage
+curl -s http://localhost:8094/status        # état + dernier passage + résumé des paiements (F2)
+curl -s http://localhost:8094/invoices      # facture de chaque commande livrée : n°, statut, reste dû, échéance
 docker logs -f printflow-odoo-odoo-connector-1
 ```
 
@@ -116,3 +125,7 @@ Arrêter : `docker compose -f docker-compose.odoo.yml --profile connector stop o
   dans Odoo, exactement une facture par commande ;
 - Odoo arrêté → `/status` affiche `runError: Odoo unreachable…`, le connecteur ne redémarre pas ; Odoo relancé → reprise
   au passage suivant, sans erreur ni doublon.
+
+**Flux F2 vérifié (2026-12-07)** : le comptable (compte `admin`) valide la facture de PF-2026-36BAE7F7 et enregistre
+2 000 MAD → au passage suivant, `/invoices` affiche `INV/2026/00001`, `PARTIAL`, reste 2 104 ; `/status` :
+1 `DRAFT` + 1 `PARTIAL`, **reste à encaisser 2 104 MAD** (un brouillon n'est pas encore dû).
