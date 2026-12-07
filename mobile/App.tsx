@@ -1,5 +1,5 @@
-import React, { useEffect } from 'react';
-import { ActivityIndicator, View, useColorScheme } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { useColorScheme } from 'react-native';
 import { NavigationContainer, DefaultTheme, DarkTheme } from '@react-navigation/native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
@@ -11,8 +11,9 @@ import { BiometricGate } from './src/biometric';
 import { CartProvider, useCart } from './src/cart';
 import { bindAuth } from './src/api';
 import { useTheme } from './src/theme';
-import { hasAny } from './src/domain';
+import HomeScreen from './src/screens/HomeScreen';
 import LoginScreen from './src/screens/LoginScreen';
+import SplashScreen from './src/screens/SplashScreen';
 import { ShopScreen, ProductScreen } from './src/screens/ShopScreen';
 import CartScreen from './src/screens/CartScreen';
 import { MyOrdersScreen, OrderDetailScreen, PayScreen } from './src/screens/OrdersScreen';
@@ -62,12 +63,21 @@ function StaffTabs() {
   </Tab.Navigator>;
 }
 
+function AuthStack() {
+  return <Stack.Navigator screenOptions={{ headerShown: false }}>
+    <Stack.Screen name="Welcome">{({ navigation }) => <HomeScreen onLoginPress={() => navigation.navigate('Login')} />}</Stack.Screen>
+    <Stack.Screen name="Login">{({ navigation }) => <LoginScreen onBack={() => navigation.goBack()} />}</Stack.Screen>
+  </Stack.Navigator>;
+}
+
 function Root() {
   const auth = useAuth(); const t = useTheme(); const scheme = useColorScheme();
+  const [splashDone, setSplashDone] = useState(false);
+  const finishSplash = React.useCallback(() => setSplashDone(true), []);
   useEffect(() => { bindAuth(auth.getToken, () => { auth.getToken(); }); }, [auth.getToken]);
-  if (!auth.ready) return <View style={{ flex: 1, backgroundColor: t.bg, alignItems: 'center', justifyContent: 'center' }}><ActivityIndicator color={t.accent} /></View>;
+  if (!splashDone) return <><SplashScreen ready={auth.ready} onFinish={finishSplash} /><StatusBar style={scheme === 'dark' ? 'light' : 'dark'} /></>;
   const base = scheme === 'dark' ? DarkTheme : DefaultTheme;
   const nav = { ...base, colors: { ...base.colors, background: t.bg, card: t.surface, text: t.ink, border: t.line, primary: t.accent } };
-  return <NavigationContainer theme={nav}>{!auth.token ? <LoginScreen /> : <BiometricGate><NotificationsProvider staff={auth.staff}>{auth.staff ? <StaffTabs /> : <CustomerTabs />}</NotificationsProvider></BiometricGate>}<StatusBar style={scheme === 'dark' ? 'light' : 'dark'} /></NavigationContainer>;
+  return <NavigationContainer theme={nav}>{!auth.token ? <AuthStack /> : <BiometricGate><NotificationsProvider staff={auth.staff}>{auth.staff ? <StaffTabs /> : <CustomerTabs />}</NotificationsProvider></BiometricGate>}<StatusBar style={scheme === 'dark' ? 'light' : 'dark'} /></NavigationContainer>;
 }
 export default function App() { return <SafeAreaProvider><AuthProvider><CartProvider><Root /></CartProvider></AuthProvider></SafeAreaProvider>; }
