@@ -15,6 +15,11 @@ odoo:
   db: ${ODOO_DB_NAME:printflow}
   login: ${ODOO_CONNECTOR_LOGIN:printflow-connector}
   password: ${ODOO_CONNECTOR_PASSWORD:}
+  # CADRAGE §7 Q1: PrintFlow prices excluding VAT (Odoo adds 20 %) unless set to true.
+  # Drafts by default: the accountant validates (legal number); true = the connector validates itself.
+  invoicing:
+    prices-include-tax: ${ODOO_PRICES_INCLUDE_TAX:false}
+    auto-post: ${ODOO_AUTO_POST:false}
 # PrintFlow side: read-only (GET) on the existing APIs (CADRAGE P3).
 printflow:
   services:

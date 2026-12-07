@@ -67,9 +67,11 @@ Service Spring Boot 3.3 / Java 21 (port 8094), même structure que les autres se
 | `OdooClient` | API externe officielle d'Odoo en JSON-RPC : `authenticate`, `executeKw` ; uid mémorisé ; toute erreur → `OdooException` |
 | `PrintFlowReader` | **Lecture seule** de PrintFlow (uniquement des GET) : commandes `DELIVERED` (toutes les pages), détail d'une commande (lignes), client (nom, ICE) |
 | `KeycloakTokenSource` | Jeton Keycloak mis en cache ; mode `bot-user` (compte `odoo-bot`) ou `service-account` (`PRINTFLOW_AUTH_MODE`, cf. CADRAGE §7 Q3) |
+| `OdooInvoicer` | **Flux F1** : une commande livrée → client Odoo (réf = code PrintFlow, ICE dans `company_registry`) + facture (origine = n° de commande, TVA 20 %). **Jamais deux factures** pour une commande (même annulée). Brouillon par défaut. Contrôle HT Odoo = total PrintFlow |
+| `InvoiceSync` | Parcourt toutes les commandes `DELIVERED` ; une commande en échec n'arrête pas les autres (réessayée au passage suivant) |
 
 ```sh
-cd backend/odoo-connector && ./mvnw package      # 16 tests (faux Odoo, faux PrintFlow, faux Keycloak)
+cd backend/odoo-connector && ./mvnw package      # 24 tests (faux Odoo, faux PrintFlow, faux Keycloak)
 ```
 
 Vérifié aussi contre le vrai Odoo local : authentification, lecture des taxes, **création de taxe refusée** (moindre privilège),
@@ -80,4 +82,12 @@ Compte technique PrintFlow (mode `bot-user`), à créer une fois, Keycloak déma
 ```sh
 python3 infrastructure/odoo/provision_printflow_bot.py     # idempotent
 ```
+
+**Flux F1 vérifié de bout en bout (2026-12-07)** sur PrintFlow et Odoo locaux : commande livrée PF-2026-36BAE7F7 →
+client « Atlas Trail & Outdoor SARL » (ICE 002987654000012, Maroc, français) + facture brouillon
+80 × T-shirt coton 180g à 42,75 → **HT 3 420 + TVA 684 = TTC 4 104 MAD**. Relancé : `ALREADY_INVOICED`, aucune 2ᵉ facture.
+
+Choix de facturation : **brouillon par défaut** (le comptable valide et obtient le numéro légal ; `ODOO_AUTO_POST=true` pour
+valider automatiquement) ; prix PrintFlow considérés **HT** (`ODOO_PRICES_INCLUDE_TAX`, en attente de la réponse de l'équipe) ;
+un ICE invalide (≠ 15 chiffres) n'empêche pas la facture : il est omis et signalé.
 Non ajouté à `scripts/build-all.sh` (fichier commun) tant que l'équipe n'a pas validé le cadrage.
