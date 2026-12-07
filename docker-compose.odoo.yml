@@ -66,6 +66,48 @@ services:
       retries: 20
       start_period: 30s
 
+  # Connecteur PrintFlow -> Odoo (backend/odoo-connector). Lit PrintFlow en GET, écrit dans Odoo.
+  # Désactivé par défaut (ODOO_ENABLED=false) ; ne démarre qu'avec le profil "connector" et la stack PrintFlow lancée :
+  #   (cd backend/odoo-connector && ./mvnw -q package -DskipTests)
+  #   docker compose -f docker-compose.odoo.yml --profile connector up -d --build odoo-connector
+  # Pas de base de données propre : Odoo est la mémoire (invoice_origin = numéro de commande PrintFlow).
+  odoo-connector:
+    profiles: ["connector"]
+    build: ./backend/odoo-connector
+    # on-failure borné : une config invalide (fail-fast) ne tourne pas en boucle de redémarrage.
+    restart: on-failure:5
+    mem_limit: 384m
+    environment:
+      ODOO_ENABLED: ${ODOO_ENABLED:-false}
+      ODOO_URL: http://odoo:8069
+      ODOO_DB_NAME: ${ODOO_DB_NAME:-printflow}
+      ODOO_CONNECTOR_LOGIN: ${ODOO_CONNECTOR_LOGIN:-printflow-connector}
+      ODOO_CONNECTOR_PASSWORD: ${ODOO_CONNECTOR_PASSWORD:?}
+      ODOO_PRICES_INCLUDE_TAX: ${ODOO_PRICES_INCLUDE_TAX:-false}
+      ODOO_AUTO_POST: ${ODOO_AUTO_POST:-false}
+      ODOO_SYNC_INTERVAL_MS: ${ODOO_SYNC_INTERVAL_MS:-60000}
+      # Côté PrintFlow : adresses internes du réseau Docker de la stack principale.
+      ORDER_SERVICE_URL: http://order-service:8083
+      CUSTOMER_SERVICE_URL: http://customer-service:8081
+      CATALOG_SERVICE_URL: http://catalog-service:8082
+      INVENTORY_SERVICE_URL: http://inventory-service:8085
+      KEYCLOAK_TOKEN_URI: http://keycloak:8080/realms/PRINTFLOW/protocol/openid-connect/token
+      PRINTFLOW_AUTH_MODE: ${PRINTFLOW_AUTH_MODE:-bot-user}
+      ODOO_BOT_USER: ${ODOO_BOT_USER:-odoo-bot}
+      ODOO_BOT_PASSWORD: ${ODOO_BOT_PASSWORD:-}
+      SERVICE_CLIENT_SECRET: ${SERVICE_CLIENT_SECRET:-}
+    # /status réservé au poste local.
+    ports: ["127.0.0.1:8094:8094"]
+    networks: [default, printflow]
+    depends_on:
+      odoo: { condition: service_healthy }
+
+networks:
+  # Réseau de la stack PrintFlow (projet compose "printflow") : rejoint, jamais créé ni modifié ici.
+  printflow:
+    name: printflow_default
+    external: true
+
 volumes:
   odoo-db-data:
   odoo-data:

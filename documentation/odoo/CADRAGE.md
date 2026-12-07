@@ -41,17 +41,21 @@ Brancher un **ERP financier (Odoo 17 Community)** à PrintFlow pour gérer ce qu
 
 | Flux | Déclencheur (lu dans PrintFlow) | Effet dans Odoo | Clé anti-doublon |
 |---|---|---|---|
-| **F1** | Commande `DELIVERED` (`GET /api/orders?status=DELIVERED`) | Client + produits créés/mis à jour, **facture client** (TVA 20 %, MAD) | `orderNumber` |
+| **F1** | Commande `DELIVERED` (`GET /api/orders?status=DELIVERED`) | Client créé/mis à jour, **facture client** (TVA 20 %, MAD ; lignes = libellé, quantité, prix PrintFlow) | `orderNumber` (= `invoice_origin` de la facture) |
 | **F2** | Facture payée dans Odoo | Statut « payée » visible dans `/status` du connecteur (rien n'est écrit dans PrintFlow) | id facture Odoo |
 | **F3** | Alerte stock (`GET /api/stock-alerts`) | **Demande de prix fournisseur** (brouillon) | SKU + date |
 
 ## 6. Technique
 
-- `odoo-connector` : Spring Boot 3 / Java 21 (comme les autres), port **8094**, synchro périodique (60 s).
+- `odoo-connector` : Spring Boot 3 / Java 21 (comme les autres), port **8094**, synchro périodique (60 s, `ODOO_SYNC_INTERVAL_MS`).
 - Appels Odoo : API officielle **JSON-RPC** + utilisateur technique + clé API (jamais d'écriture directe dans la base Odoo).
-- Sa propre base (table de correspondance des id, journal d'audit, échecs à rejouer) dans un Postgres **dédié** du fichier `docker-compose.odoo.yml`.
-- Fiabilité : idempotence, reprises avec délai croissant, file des échecs, endpoints `/health` et `/status`.
-- `docker-compose.odoo.yml` : `odoo-db` (postgres 16.4) + `odoo` (17.0, port 8069) + `odoo-connector`.
+- **Pas de base propre au connecteur** (décision v1) : Odoo est la mémoire. La correspondance commande → facture est
+  dans la facture elle-même (`invoice_origin` = n° de commande), le client par sa référence (`ref` = code client PrintFlow).
+  Avantages : une seule source de vérité, rien à resynchroniser si on efface le connecteur. Une base (journal d'audit,
+  file des échecs) ne sera ajoutée que si un besoin réel apparaît.
+- Fiabilité : idempotence (une commande déjà facturée est sautée, même si sa facture est annulée), une commande en échec
+  n'arrête pas les autres et est réessayée au passage suivant, endpoints `/actuator/health` et `/status` (dernier passage, échecs).
+- `docker-compose.odoo.yml` : `odoo-db` (postgres 16.4) + `odoo` (17.0, port 8069) + `odoo-connector` (profil `connector`).
 
 ## 7. Questions pour l'équipe (à trancher avant de coder)
 

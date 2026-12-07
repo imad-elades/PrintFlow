@@ -21,6 +21,11 @@ public record InvoiceResult(String orderNumber, Status status, Integer invoiceId
         FAILED
     }
 
+    /** Skipped before reading PrintFlow: Odoo already has its invoice (see InvoiceSync). */
+    static InvoiceResult alreadyInvoiced(String orderNumber) {
+        return new InvoiceResult(orderNumber, Status.ALREADY_INVOICED, null, null, null, null, null, List.of(), null);
+    }
+
     static InvoiceResult failed(String orderNumber, String error) {
         return new InvoiceResult(orderNumber, Status.FAILED, null, null, null, null, null, List.of(), error);
     }

@@ -8,6 +8,10 @@ management:
     web:
       exposure:
         include: health,info
+# Every outgoing call (Odoo, PrintFlow, Keycloak) gives up after these delays instead of waiting forever.
+http:
+  connect-timeout: ${HTTP_CONNECT_TIMEOUT:5s}
+  read-timeout: ${HTTP_READ_TIMEOUT:30s}
 # Odoo side (financial ERP). Disabled by default: with ODOO_ENABLED=false nothing is synchronised (CADRAGE P4).
 odoo:
   enabled: ${ODOO_ENABLED:false}
@@ -20,6 +24,10 @@ odoo:
   invoicing:
     prices-include-tax: ${ODOO_PRICES_INCLUDE_TAX:false}
     auto-post: ${ODOO_AUTO_POST:false}
+  # Runs only when ODOO_ENABLED=true; fixed delay between the end of a run and the start of the next one.
+  sync:
+    initial-delay-ms: ${ODOO_SYNC_INITIAL_DELAY_MS:15000}
+    interval-ms: ${ODOO_SYNC_INTERVAL_MS:60000}
 # PrintFlow side: read-only (GET) on the existing APIs (CADRAGE P3).
 printflow:
   services:

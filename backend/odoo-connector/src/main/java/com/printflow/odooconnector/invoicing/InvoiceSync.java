@@ -8,10 +8,15 @@ import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 
 /**
  * Flow F1: every DELIVERED order of PrintFlow gets exactly one invoice in Odoo.
- * One failing order never stops the others (same rule as the team's SourceWatcher); it is retried on the next run.
+ * <ul>
+ *   <li>No state of its own: Odoo is the memory (invoice_origin = order number), so a restart never duplicates.</li>
+ *   <li>Orders already invoiced are skipped after one batch question to Odoo, without reading their details.</li>
+ *   <li>One failing order never stops the others (same rule as the team's SourceWatcher); it is retried next run.</li>
+ * </ul>
  */
 @Component
 public class InvoiceSync {
@@ -26,9 +31,11 @@ public class InvoiceSync {
     }
 
     public List<InvoiceResult> syncDeliveredOrders() {
+        List<OrderSummary> delivered = printflow.deliveredOrders();
+        Set<String> done = invoicer.alreadyInvoiced(delivered.stream().map(OrderSummary::orderNumber).toList());
         List<InvoiceResult> results = new ArrayList<>();
-        for (OrderSummary order : printflow.deliveredOrders()) {
-            results.add(sync(order));
+        for (OrderSummary order : delivered) {
+            results.add(done.contains(order.orderNumber()) ? InvoiceResult.alreadyInvoiced(order.orderNumber()) : sync(order));
         }
         return results;
     }
