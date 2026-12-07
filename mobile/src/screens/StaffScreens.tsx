@@ -58,8 +58,6 @@ export function PaymentsStaffScreen() {
   const [rows, setRows] = useState<any[] | null>(null); const [err, setErr] = useState(''); const [ref, setRef] = useState(false);
   const load = useCallback(async () => { setRef(true); try { setRows(await get('/api/payments')); setErr(''); } catch (e) { setErr(errorText(e)); } finally { setRef(false); } }, []);
   useEffect(() => { load(); }, [load]);
-  const { getToken, roles } = useAuth();
-  const pdf = async (o: any, kind: 'order-slip' | 'delivery-note') => { try { const tk = await getToken(); if (!tk) throw new Error('x'); await downloadAndShare(`/api/documents/orders/${o.id}/${kind}.pdf`, `${kind === 'order-slip' ? 'bon-commande' : 'bon-livraison'}-${o.orderNumber}.pdf`, tk); } catch (e: any) { setErr(e?.status ? errorText(e) : 'Téléchargement impossible.'); } };
   const act = async (p: any, what: string) => { try { await post(`/api/payments/${p.id}/${what}`, what === 'reject-transfer' ? {} : undefined as any); await load(); } catch (e) { setErr(errorText(e)); } };
   return <Screen onRefresh={load} refreshing={ref}><H1>Paiements</H1><Sub>Encaissements à valider (livraison, virement).</Sub><ErrorBox text={err} />
     {rows === null && !err ? <Loading /> : rows?.length === 0 ? <Empty text="Aucun paiement." /> : rows?.map(p => <Card key={p.id}>
@@ -81,9 +79,7 @@ function Body({ children, onRefresh, refreshing }: any) { const t = useTheme(); 
 function useList(url: string, query?: any) {
   const [rows, setRows] = useState<any[] | null>(null); const [err, setErr] = useState(''); const [ref, setRef] = useState(false);
   const load = useCallback(async () => { setRef(true); try { setRows(page(await get(url, query))); setErr(''); } catch (e) { setErr(errorText(e)); } finally { setRef(false); } }, [url]);
-  useEffect(() => { load(); }, [load]);
-  const { getToken, roles } = useAuth();
-  const pdf = async (o: any, kind: 'order-slip' | 'delivery-note') => { try { const tk = await getToken(); if (!tk) throw new Error('x'); await downloadAndShare(`/api/documents/orders/${o.id}/${kind}.pdf`, `${kind === 'order-slip' ? 'bon-commande' : 'bon-livraison'}-${o.orderNumber}.pdf`, tk); } catch (e: any) { setErr(e?.status ? errorText(e) : 'Téléchargement impossible.'); } }; return { rows, err, ref, load, setErr };
+  useEffect(() => { load(); }, [load]); return { rows, err, ref, load, setErr };
 }
 function Tasks() {
   const { rows, err, ref, load, setErr } = useList('/api/production-operations/mine'); const t = useTheme(); const [done, setDone] = useState<Record<string, string>>({}); const [inc, setInc] = useState<Record<string, string>>({});

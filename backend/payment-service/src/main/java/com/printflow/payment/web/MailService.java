@@ -20,16 +20,26 @@ public class MailService {
         this.sender = sender; this.from = from;
     }
 
+    public record SendResult(boolean sent, String error) {}
+
     public boolean send(String to, String subject, String body) {
-        if (to == null || to.isBlank()) { log.warn("no recipient for mail '{}'", subject); return false; }
+        return sendDetailed(to, subject, body).sent();
+    }
+
+    public SendResult sendDetailed(String to, String subject, String body) {
+        if (to == null || to.isBlank()) {
+            log.warn("no recipient for mail '{}'", subject);
+            return new SendResult(false, "missing recipient");
+        }
         try {
             SimpleMailMessage m = new SimpleMailMessage();
             m.setFrom(from); m.setTo(to); m.setSubject(subject); m.setText(body);
             sender.send(m);
-            return true;
+            log.info("mail sent to {} (subject='{}')", to, subject);
+            return new SendResult(true, null);
         } catch (Exception e) {
             log.error("mail to {} failed: {}", to, e.getMessage());
-            return false;
+            return new SendResult(false, e.getMessage());
         }
     }
 }

@@ -23,6 +23,7 @@ import { AgileScreen } from './src/screens/AgileScreen';
 import { PlanningScreen } from './src/screens/PlanningScreen';
 import { DocumentsScreen } from './src/screens/DocumentsScreen';
 import { QualityScreen, StockMovesScreen, MaintenanceScreen } from './src/screens/RoleScreens';
+import { AdminScreen } from './src/screens/AdminScreen';
 import { MoreScreen } from './src/screens/MoreScreen';
 import { layoutFor, MODULES, Mod } from './src/roles';
 
@@ -42,7 +43,7 @@ function CustomerTabs() {
     <Tab.Screen name="Profil" component={ProfileScreen} options={{ tabBarIcon: icon('person-circle-outline') }} />
   </Tab.Navigator>;
 }
-const MODULE_SCREEN: Record<Mod, React.ComponentType<any>> = { HOME: DashboardScreen, ORDERS: StaffOrdersScreen, WORKSHOP: WorkshopScreen, QUALITY: QualityScreen, STOCK: StockMovesScreen, MAINT: MaintenanceScreen, PAYMENTS: PaymentsStaffScreen, MESSAGES: MessagesScreen, ALERTS: NotificationsScreen, AGILE: AgileScreen, PLANNING: PlanningScreen, DOCS: DocumentsScreen };
+const MODULE_SCREEN: Record<Mod, React.ComponentType<any>> = { HOME: DashboardScreen, ORDERS: StaffOrdersScreen, WORKSHOP: WorkshopScreen, QUALITY: QualityScreen, STOCK: StockMovesScreen, MAINT: MaintenanceScreen, PAYMENTS: PaymentsStaffScreen, MESSAGES: MessagesScreen, ALERTS: NotificationsScreen, AGILE: AgileScreen, PLANNING: PlanningScreen, DOCS: DocumentsScreen, ADMIN: AdminScreen };
 /** Staff navigation: tabs come from the role matrix (src/roles.ts). The server still enforces every call; this only hides what the role cannot use. */
 function MoreStack({ more }: { more: Mod[] }) {
   return <Stack.Navigator screenOptions={{ headerShown: false }}>

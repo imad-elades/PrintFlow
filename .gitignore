@@ -1,4 +1,6 @@
 .env
+.env.*
+!.env.example
 target/
 node_modules/
 dist/
@@ -12,3 +14,6 @@ playwright-report/
 *.jks
 keystore.properties
 .vscode
+mobile/.env*
+!mobile/.env.example
+mobile/android/
