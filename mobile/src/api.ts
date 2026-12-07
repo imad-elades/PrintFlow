@@ -32,3 +32,15 @@ export async function api<T = any>(method: 'GET' | 'POST' | 'PUT' | 'DELETE', pa
 export const get = <T = any>(p: string, q?: Record<string, any>) => api<T>('GET', p, undefined, q);
 export const post = <T = any>(p: string, b: any = {}) => api<T>('POST', p, b);
 export const page = (r: any): any[] => (Array.isArray(r) ? r : r?.content ?? []);
+
+/** Multipart upload (profile photo). No JSON content type: fetch sets the multipart boundary itself. */
+export async function upload<T = any>(method: 'PUT' | 'POST', path: string, form: FormData): Promise<T> {
+  if (!API_URL) throw new ApiError(0, CONFIG_ERROR ?? 'EXPO_PUBLIC_API_URL non configurée.');
+  const token = await tokenGetter(); let res: Response;
+  try { res = await fetch(API_URL + path, { method, headers: { Accept: 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: form }); }
+  catch { throw new ApiError(0, 'Connexion au serveur impossible.'); }
+  if (res.status === 401) onUnauthorized();
+  const text = await res.text(); let data: any = null; try { data = text ? JSON.parse(text) : null; } catch { data = null; }
+  if (!res.ok) throw new ApiError(res.status, data?.detail ?? data?.message ?? `Erreur ${res.status}`, data);
+  return data as T;
+}

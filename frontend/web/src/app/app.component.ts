@@ -31,7 +31,7 @@ import { ThemeToggleComponent } from './public/theme-toggle.component';
           }
         </nav>
         <div class="who">
-                    <span>{{ auth.username }}</span>
+                    <a routerLink="/profile" title="Mon profil">{{ auth.username }}</a>
           <pf-bell />
           <pf-theme-toggle />
           <button class="secondary" (click)="auth.logout()">Déconnexion</button>

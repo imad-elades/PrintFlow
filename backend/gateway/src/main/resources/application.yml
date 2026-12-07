@@ -32,7 +32,7 @@ spring:
         - id: customer-service
           uri: ${CUSTOMER_SERVICE_URL:http://localhost:8081}
           predicates:
-            - Path=/api/public/register,/api/admin/users/**,/api/admin/users,/api/customers/**,/api/customers,/api/addresses/**,/api/addresses,/api/contacts/**,/api/contacts
+            - Path=/api/public/register,/api/admin/users/**,/api/admin/users,/api/profile/**,/api/customers/**,/api/customers,/api/addresses/**,/api/addresses,/api/contacts/**,/api/contacts
           filters:
             - name: CircuitBreaker
               args:

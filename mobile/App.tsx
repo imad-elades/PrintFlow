@@ -7,6 +7,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
 import { AuthProvider, useAuth } from './src/auth';
+import { BiometricGate } from './src/biometric';
 import { CartProvider, useCart } from './src/cart';
 import { bindAuth } from './src/api';
 import { useTheme } from './src/theme';
@@ -67,6 +68,6 @@ function Root() {
   if (!auth.ready) return <View style={{ flex: 1, backgroundColor: t.bg, alignItems: 'center', justifyContent: 'center' }}><ActivityIndicator color={t.accent} /></View>;
   const base = scheme === 'dark' ? DarkTheme : DefaultTheme;
   const nav = { ...base, colors: { ...base.colors, background: t.bg, card: t.surface, text: t.ink, border: t.line, primary: t.accent } };
-  return <NavigationContainer theme={nav}>{!auth.token ? <LoginScreen /> : <NotificationsProvider staff={auth.staff}>{auth.staff ? <StaffTabs /> : <CustomerTabs />}</NotificationsProvider>}<StatusBar style={scheme === 'dark' ? 'light' : 'dark'} /></NavigationContainer>;
+  return <NavigationContainer theme={nav}>{!auth.token ? <LoginScreen /> : <BiometricGate><NotificationsProvider staff={auth.staff}>{auth.staff ? <StaffTabs /> : <CustomerTabs />}</NotificationsProvider></BiometricGate>}<StatusBar style={scheme === 'dark' ? 'light' : 'dark'} /></NavigationContainer>;
 }
 export default function App() { return <SafeAreaProvider><AuthProvider><CartProvider><Root /></CartProvider></AuthProvider></SafeAreaProvider>; }

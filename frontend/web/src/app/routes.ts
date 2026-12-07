@@ -10,6 +10,7 @@ import { OrderNewPage } from './pages/order-new.page';
 import { OrderDetailPage } from './pages/order-detail.page';
 import { ProductionDetailPage } from './pages/production-detail.page';
 import { WallPage } from './pages/wall.page';
+import { ProfilePage } from './pages/profile.page';
 import { MyTasksPage } from './pages/my-tasks.page';
 import { UsersPage } from './pages/users.page';
 import { AssistantSettingsPage } from './pages/assistant-settings.page';
@@ -124,6 +125,7 @@ export const routes: Routes = [
   listRoute('production', 'production', ['ADMIN', 'MANAGER', 'PRODUCTION_MANAGER', 'OPERATOR', 'WAREHOUSE', 'QUALITY', 'SALES']),
   { path: 'production/:id', component: ProductionDetailPage, canActivate: [roleGuard(['ADMIN', 'MANAGER', 'PRODUCTION_MANAGER', 'OPERATOR', 'WAREHOUSE', 'QUALITY', 'SALES'])] },
   { path: 'wall', component: WallPage, canActivate: [roleGuard(['ADMIN', 'MANAGER', 'PRODUCTION_MANAGER', 'OPERATOR', 'QUALITY', 'MAINTENANCE'])] },
+  { path: 'profile', component: ProfilePage, canActivate: [roleGuard([...EMP, 'CUSTOMER'])] },
   { path: 'my-tasks', component: MyTasksPage, canActivate: [roleGuard(['OPERATOR', 'PRODUCTION_MANAGER', 'ADMIN'])] },
   listRoute('workstations', 'workstations', ['ADMIN', 'PRODUCTION_MANAGER', 'OPERATOR', 'MANAGER', 'MAINTENANCE', 'QUALITY', 'WAREHOUSE', 'SALES']),
   listRoute('incidents', 'incidents', ['ADMIN', 'MANAGER', 'PRODUCTION_MANAGER', 'OPERATOR', 'QUALITY']),
