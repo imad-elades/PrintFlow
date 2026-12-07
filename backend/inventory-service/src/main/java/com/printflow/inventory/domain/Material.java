@@ -16,6 +16,9 @@ public class Material {
     @Column(name = "sku", nullable = false, unique = true, length = 60)
     private String sku;
 
+    @Column(name = "barcode", unique = true, length = 128)
+    private String barcode;
+
     @Column(name = "name", nullable = false)
     private String name;
 
@@ -53,6 +56,8 @@ public class Material {
     public Instant getUpdatedAt() { return updatedAt; }
     public String getSku() { return sku; }
     public void setSku(String sku) { this.sku = sku; }
+    public String getBarcode() { return barcode; }
+    public void setBarcode(String barcode) { this.barcode = barcode; }
     public String getName() { return name; }
     public void setName(String name) { this.name = name; }
     public MaterialCategory getCategory() { return category; }

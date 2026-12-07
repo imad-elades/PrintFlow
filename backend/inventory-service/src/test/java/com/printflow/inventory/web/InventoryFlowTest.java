@@ -121,4 +121,24 @@ class InventoryFlowTest {
         assertThat(ok.get()).isEqualTo(5);
         assertThat(stock(m).get("available").decimalValue()).isEqualByComparingTo("0");
     }
+
+    @Test void materialLookupByBarcodeAndSku() throws Exception {
+        JsonNode created = call("/api/materials", "WAREHOUSE", Map.of("sku", "INK-QR-01", "barcode", "3760000123456", "name", "Cyan QR Ink", "category", "INK", "unit", "L", "minThreshold", 5), 201);
+        assertThat(created.get("barcode").asText()).isEqualTo("3760000123456");
+
+        mvc.perform(get("/api/materials/by-code/3760000123456").with(as("WAREHOUSE")))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.sku").value("INK-QR-01"))
+            .andExpect(jsonPath("$.barcode").value("3760000123456"));
+
+        mvc.perform(get("/api/materials/by-code/INK-QR-01").with(as("QUALITY")))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.barcode").value("3760000123456"));
+
+        mvc.perform(get("/api/materials/by-code/UNKNOWN-999").with(as("WAREHOUSE")))
+            .andExpect(status().isNotFound());
+
+        mvc.perform(get("/api/materials/by-code/3760000123456"))
+            .andExpect(status().isUnauthorized());
+    }
 }

@@ -18,21 +18,39 @@ import org.springframework.web.bind.annotation.*;
 @RequestMapping("/api/materials")
 public class MaterialController {
 
+    private static final String READ = "hasAnyAuthority('ROLE_ADMIN', 'ROLE_MANAGER', 'ROLE_PRODUCTION_MANAGER', 'ROLE_WAREHOUSE', 'ROLE_QUALITY')";
+
     private final MaterialRepository repo;
     public MaterialController(MaterialRepository repo) { this.repo = repo; }
 
     @GetMapping
-    @PreAuthorize("hasAnyAuthority('ROLE_ADMIN', 'ROLE_MANAGER', 'ROLE_PRODUCTION_MANAGER', 'ROLE_WAREHOUSE', 'ROLE_QUALITY')")
+    @PreAuthorize(READ)
     public Page<MaterialDto> list(@RequestParam(required = false) String search, @RequestParam(required = false) MaterialCategory category, @RequestParam(required = false) Boolean active, @PageableDefault(size = 20, sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable) {
         Specification<Material> spec = (r, q, cb) -> cb.conjunction();
-        if (search != null && !search.isBlank()) spec = spec.and((r, q, cb) -> cb.or(cb.like(cb.lower(r.get("sku")), "%" + search.toLowerCase() + "%"), cb.like(cb.lower(r.get("name")), "%" + search.toLowerCase() + "%")));
+        if (search != null && !search.isBlank()) {
+            String pat = "%" + search.toLowerCase() + "%";
+            spec = spec.and((r, q, cb) -> cb.or(cb.like(cb.lower(r.get("sku")), pat), cb.like(cb.lower(cb.coalesce(r.get("barcode"), "")), pat), cb.like(cb.lower(r.get("name")), pat)));
+        }
         if (category != null) spec = spec.and((r, q, cb) -> cb.equal(r.get("category"), category));
         if (active != null) spec = spec.and((r, q, cb) -> cb.equal(r.get("active"), active));
         return repo.findAll(spec, pageable).map(MaterialDto::from);
     }
 
+    @GetMapping("/by-code/{code}")
+    @PreAuthorize(READ)
+    public MaterialDto byCode(@PathVariable String code) {
+        String c = code == null ? "" : code.trim();
+        if (c.isEmpty()) throw new NotFoundException("Material code empty");
+        return repo.findByBarcode(c)
+            .or(() -> repo.findBySku(c))
+            .or(() -> repo.findByBarcodeIgnoreCase(c))
+            .or(() -> repo.findBySkuIgnoreCase(c))
+            .map(MaterialDto::from)
+            .orElseThrow(() -> new NotFoundException("Material code " + c + " not found"));
+    }
+
     @GetMapping("/{id}")
-    @PreAuthorize("hasAnyAuthority('ROLE_ADMIN', 'ROLE_MANAGER', 'ROLE_PRODUCTION_MANAGER', 'ROLE_WAREHOUSE', 'ROLE_QUALITY')")
+    @PreAuthorize(READ)
     public MaterialDto get(@PathVariable UUID id) {
         return repo.findById(id).map(MaterialDto::from).orElseThrow(() -> new NotFoundException("Material " + id + " not found"));
     }
