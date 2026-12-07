@@ -75,6 +75,8 @@ function Root() {
   const [splashDone, setSplashDone] = useState(false);
   const finishSplash = React.useCallback(() => setSplashDone(true), []);
   useEffect(() => { bindAuth(auth.getToken, () => { auth.getToken(); }); }, [auth.getToken]);
+  // Safety net: the splash can never keep the app hostage (if its animation callback never fires).
+  useEffect(() => { const id = setTimeout(() => setSplashDone(true), 8000); return () => clearTimeout(id); }, []);
   if (!splashDone) return <><SplashScreen ready={auth.ready} onFinish={finishSplash} /><StatusBar style={scheme === 'dark' ? 'light' : 'dark'} /></>;
   const base = scheme === 'dark' ? DarkTheme : DefaultTheme;
   const nav = { ...base, colors: { ...base.colors, background: t.bg, card: t.surface, text: t.ink, border: t.line, primary: t.accent } };

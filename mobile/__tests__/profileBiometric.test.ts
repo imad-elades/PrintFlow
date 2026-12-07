@@ -1,4 +1,4 @@
-import { bioKey, bioSupport, shouldLock } from '../src/biometricUtil';
+import { bioKey, bioSupport, isValidSecureStoreKey, lockDecision, shouldLock } from '../src/biometricUtil';
 import { initials, photoUrl, toForm, validateProfile } from '../src/profileUtil';
 
 describe('biometric lock policy', () => {
@@ -31,4 +31,19 @@ describe('profile helpers', () => {
     expect(photoUrl('http://x', { hasPhoto: false })).toBeNull();
     expect(photoUrl('http://x', { hasPhoto: true, updatedAt: '2026-01-01T00:00:00Z' })).toBe('http://x/api/profile/me/photo?v=2026-01-01T00%3A00%3A00Z');
   });
+});
+
+describe('lock can never trap the user (bug: stuck on the lock screen)', () => {
+  test('the SecureStore key is always valid (a ":" made SecureStore throw and froze the gate)', () => {
+    for (const u of ['karim', 'Karim.B', 'a@b.com', 'sté phane', 'x:y', '', 'مستخدم']) expect(isValidSecureStoreKey(bioKey(u))).toBe(true);
+    expect(isValidSecureStoreKey('pf_bio_enabled:karim')).toBe(false);
+  });
+  test('lock off -> unlocked', () => expect(lockDecision({ enabled: false, support: null })).toBe('unlocked'));
+  test('enabled but no sensor / nothing enrolled -> lock switched off, not stuck', () => {
+    expect(lockDecision({ enabled: true, support: bioSupport(false, false) })).toBe('disable');
+    expect(lockDecision({ enabled: true, support: bioSupport(true, false) })).toBe('disable');
+    expect(lockDecision({ enabled: true, support: null })).toBe('disable');
+  });
+  test('storage/sensor error -> disable (fail open)', () => expect(lockDecision({ enabled: true, support: bioSupport(true, true), error: true })).toBe('disable'));
+  test('enabled and usable -> prompt', () => expect(lockDecision({ enabled: true, support: bioSupport(true, true) })).toBe('prompt'));
 });
