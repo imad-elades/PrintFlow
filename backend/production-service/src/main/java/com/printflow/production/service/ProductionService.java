@@ -172,11 +172,21 @@ public class ProductionService {
     }
 
     // ------------------------------------------------------------------ operations
-    public ProductionOperationDto operation(UUID opId) { return ProductionOperationDto.from(findOp(opId)); }
+    public ProductionOperationDto operation(UUID opId) {
+        ProductionOperation op = findOp(opId);
+        return toDto(op, ops.findByProductionOrderIdOrderBySequenceAsc(op.getProductionOrderId()));
+    }
 
     public List<ProductionOperationDto> operations(UUID productionOrderId, String assignedTo) {
-        if (productionOrderId != null) return ops.findByProductionOrderIdOrderBySequenceAsc(productionOrderId).stream().map(ProductionOperationDto::from).toList();
-        if (assignedTo != null) return ops.findByAssignedToAndStatusIn(assignedTo, EnumSet.of(OperationStatus.READY, OperationStatus.RUNNING)).stream().map(ProductionOperationDto::from).toList();
+        if (productionOrderId != null) {
+            List<ProductionOperation> orderOps = ops.findByProductionOrderIdOrderBySequenceAsc(productionOrderId);
+            return orderOps.stream().map(op -> toDto(op, orderOps)).toList();
+        }
+        if (assignedTo != null) {
+            List<ProductionOperation> mine = ops.findByAssignedToAndStatusIn(assignedTo, EnumSet.of(OperationStatus.READY, OperationStatus.RUNNING));
+            java.util.Map<UUID, List<ProductionOperation>> byOrder = new java.util.HashMap<>();
+            return mine.stream().map(op -> toDto(op, byOrder.computeIfAbsent(op.getProductionOrderId(), ops::findByProductionOrderIdOrderBySequenceAsc))).toList();
+        }
         throw new BadRequestException("productionOrderId or assignedTo is required");
     }
 
@@ -213,6 +223,10 @@ public class ProductionService {
             ProductionOperation op = findOp(opId);
             checkOperatorRight(op);
             if (op.getStatus() != OperationStatus.RUNNING) throw new ConflictException("Operation is " + op.getStatus() + ", not RUNNING");
+            // RG11 (flow conservation): an operation cannot finish more pieces than the previous one delivered as good (first operation: planned quantity).
+            int available = availableQuantityFor(op, ops.findByProductionOrderIdOrderBySequenceAsc(op.getProductionOrderId()));
+            if (c.completedQuantity() > available)
+                throw new ConflictException("RG11: " + c.completedQuantity() + " pieces declared but only " + available + " are available from the previous operation");
             op.setStatus(OperationStatus.COMPLETED); op.setCompletedAt(Instant.now());
             op.setCompletedQuantity(c.completedQuantity()); op.setGoodQuantity(c.goodQuantity()); op.setRejectedQuantity(c.rejectedQuantity());
             ops.save(op);
@@ -252,9 +266,19 @@ public class ProductionService {
     private ProductionOrder find(UUID id) { return pos.findById(id).orElseThrow(() -> new NotFoundException("ProductionOrder " + id + " not found")); }
     private ProductionOperation findOp(UUID id) { return ops.findById(id).orElseThrow(() -> new NotFoundException("Operation " + id + " not found")); }
 
+    private int availableQuantityFor(ProductionOperation op, List<ProductionOperation> orderOps) {
+        return orderOps.stream().filter(o -> o.getSequence() < op.getSequence()).reduce((a, b) -> b)
+            .map(ProductionOperation::getGoodQuantity).orElse(op.getPlannedQuantity());
+    }
+
+    private ProductionOperationDto toDto(ProductionOperation op, List<ProductionOperation> orderOps) {
+        return ProductionOperationDto.from(op, availableQuantityFor(op, orderOps));
+    }
+
     private ProductionOrderDetail detail(ProductionOrder po) {
+        List<ProductionOperation> orderOps = ops.findByProductionOrderIdOrderBySequenceAsc(po.getId());
         return new ProductionOrderDetail(ProductionOrderDto.from(po),
-            ops.findByProductionOrderIdOrderBySequenceAsc(po.getId()).stream().map(ProductionOperationDto::from).toList(),
+            orderOps.stream().map(op -> toDto(op, orderOps)).toList(),
             reqs.findByProductionOrderId(po.getId()).stream().map(MaterialRequirementDto::from).toList());
     }
 }

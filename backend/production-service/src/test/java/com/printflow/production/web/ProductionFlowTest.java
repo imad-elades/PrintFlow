@@ -94,17 +94,26 @@ class ProductionFlowTest {
 
         List<JsonNode> ops = new java.util.ArrayList<>();
         started.get("operations").forEach(ops::add);
+        int flow = 100;
         for (int i = 0; i < ops.size(); i++) {
             String opId = ops.get(i).get("id").asText();
             call("PUT", "/api/production-operations/" + opId + "/assignment", "PRODUCTION_MANAGER", "pm", Map.of("assignedTo", "operator1"), 200);
             call("POST", "/api/production-operations/" + opId + "/start", "OPERATOR", "operator1", null, 200);
             int rejected = i == 1 ? 4 : 0;
+            if (i == 2) {
+                JsonNode mine = call("GET", "/api/production-operations/mine", "OPERATOR", "operator1", null, 200);
+                assertThat(mine.get(0).get("availableQuantity").asInt()).isEqualTo(96);
+                call("POST", "/api/production-operations/" + opId + "/complete", "OPERATOR", "operator1",
+                    Map.of("completedQuantity", 100, "goodQuantity", 100, "rejectedQuantity", 0), 409);   // RG11: only 96 good pieces left after the printing rejects
+            }
             call("POST", "/api/production-operations/" + opId + "/complete", "OPERATOR", "operator1",
-                Map.of("completedQuantity", 100, "goodQuantity", 100 - rejected, "rejectedQuantity", rejected), 200);
+                Map.of("completedQuantity", flow, "goodQuantity", flow - rejected, "rejectedQuantity", rejected), 200);
+            flow -= rejected;
         }
         JsonNode end = call("GET", "/api/production-orders/" + po, "MANAGER", "m", null, 200);
         assertThat(end.get("order").get("status").asText()).isEqualTo("COMPLETED");
         assertThat(end.get("order").get("rejectedQuantity").asInt()).isEqualTo(4);
+        assertThat(end.get("order").get("goodQuantity").asInt()).isEqualTo(96);   // good + rejected == planned (100)
         verify(remote).consumeReservation(any());
         verify(remote).orderTransition(eq(orderId), eq("QUALITY_CHECK"), any());
     }
