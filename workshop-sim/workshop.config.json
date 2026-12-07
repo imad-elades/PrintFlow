@@ -1,0 +1,43 @@
+{
+  "_readme": "Configurable DTF print-on-demand workshop. Every value tagged source=assumption is an ASSUMPTION to replace with real data. source=repo comes from the PrintFlow repo (iot-simulator/simulator.py, backend overheat thresholds).",
+  "name": "Atelier DTF print-on-demand (hypothèse)",
+  "seed": 42,
+  "floor": { "width": 960, "height": 560, "source": "assumption" },
+  "orders": { "arrivalsPerHour": 6, "quantity": { "min": 5, "max": 40 }, "source": "assumption" },
+  "operators": { "count": 3, "refillDelaySeconds": 900, "source": "assumption (0 = jamais de recharge automatique)" },
+  "zones": [
+    { "id": "STOCK",      "label": "Stock / réception", "x": 20,  "y": 20,  "w": 180, "h": 520, "color": "#e9e3d6" },
+    { "id": "IMPRESSION", "label": "Impression DTF",    "x": 210, "y": 20,  "w": 230, "h": 520, "color": "#e3ecf5" },
+    { "id": "SECHAGE",    "label": "Poudrage / séchage","x": 450, "y": 20,  "w": 150, "h": 520, "color": "#f5e6e0" },
+    { "id": "PRESSE",     "label": "Presse à chaud",    "x": 610, "y": 20,  "w": 150, "h": 520, "color": "#f3ead7" },
+    { "id": "FINITION",   "label": "Contrôle / emballage","x": 770,"y": 20, "w": 170, "h": 520, "color": "#e4f0e4" }
+  ],
+  "stations": [
+    { "code": "M-DTF-01",   "name": "Imprimante DTF 1", "type": "DTF",   "zone": "IMPRESSION", "x": 240, "y": 90,  "w": 170, "h": 90, "next": "M-DRY-01",
+      "cycleSeconds": 32, "batch": 1, "rejectRate": 0.02, "needsOperator": false,
+      "baseTemp": 55,  "overheatC": 68.75, "powerKw": [0.9, 1.4, 0.15], "inkDrainPerPiece": 0.30, "filmDrainPerPiece": 0.4,
+      "source": { "cycleSeconds": "repo", "baseTemp": "repo", "overheatC": "repo", "powerKw": "repo", "batch": "assumption", "rejectRate": "assumption", "ink": "repo" } },
+    { "code": "M-DTF-02",   "name": "Imprimante DTF 2", "type": "DTF",   "zone": "IMPRESSION", "x": 240, "y": 230, "w": 170, "h": 90, "next": "M-DRY-01",
+      "cycleSeconds": 34, "batch": 1, "rejectRate": 0.02, "needsOperator": false,
+      "baseTemp": 55,  "overheatC": 68.75, "powerKw": [0.9, 1.4, 0.15], "inkDrainPerPiece": 0.30, "filmDrainPerPiece": 0.4,
+      "source": { "cycleSeconds": "repo", "baseTemp": "repo", "overheatC": "repo", "powerKw": "repo", "batch": "assumption", "rejectRate": "assumption", "ink": "repo" } },
+    { "code": "M-DRY-01",   "name": "Four de séchage",  "type": "DRYER", "zone": "SECHAGE",    "x": 470, "y": 150, "w": 110, "h": 140, "next": "M-PRESS-01",
+      "cycleSeconds": 90, "batch": 10, "rejectRate": 0.005, "needsOperator": false,
+      "baseTemp": 160, "overheatC": 200,   "powerKw": [8, 12, 1.2],   "inkDrainPerPiece": 0, "filmDrainPerPiece": 0,
+      "source": { "cycleSeconds": "repo", "baseTemp": "repo", "overheatC": "repo", "powerKw": "repo", "batch": "assumption (pièces par fournée)", "rejectRate": "assumption" } },
+    { "code": "M-PRESS-01", "name": "Presse à chaud",   "type": "PRESS", "zone": "PRESSE",     "x": 630, "y": 150, "w": 110, "h": 100, "next": "QC-01",
+      "cycleSeconds": 25, "batch": 1, "rejectRate": 0.015, "needsOperator": true,
+      "baseTemp": 170, "overheatC": 212.5, "powerKw": [2.2, 3.0, 0.2],  "inkDrainPerPiece": 0, "filmDrainPerPiece": 0,
+      "source": { "cycleSeconds": "repo", "baseTemp": "repo", "overheatC": "repo", "powerKw": "repo", "batch": "assumption", "rejectRate": "assumption", "needsOperator": "assumption" } },
+    { "code": "QC-01",      "name": "Poste contrôle",   "type": "MANUAL", "zone": "FINITION",  "x": 790, "y": 110, "w": 130, "h": 80, "next": "PACK-01",
+      "cycleSeconds": 20, "batch": 1, "rejectRate": 0.01, "needsOperator": true,
+      "baseTemp": 22, "overheatC": 999, "powerKw": [0.1, 0.1, 0.05], "inkDrainPerPiece": 0, "filmDrainPerPiece": 0,
+      "source": { "all": "assumption (poste manuel, pas une machine du dépôt, non envoyé au jumeau)" } },
+    { "code": "PACK-01",    "name": "Poste emballage",  "type": "MANUAL", "zone": "FINITION",  "x": 790, "y": 260, "w": 130, "h": 80, "next": null,
+      "cycleSeconds": 30, "batch": 1, "rejectRate": 0, "needsOperator": true,
+      "baseTemp": 22, "overheatC": 999, "powerKw": [0.1, 0.1, 0.05], "inkDrainPerPiece": 0, "filmDrainPerPiece": 0,
+      "source": { "all": "assumption (poste manuel, pas une machine du dépôt, non envoyé au jumeau)" } }
+  ],
+  "entry": "M-DTF-01,M-DTF-02",
+  "sensors": { "ambientC": 24, "ambientHumidity": 45, "source": "assumption" }
+}

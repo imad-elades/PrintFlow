@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PrintFlow, simulateur d'atelier</title>
+<style>
+:root{--bg:#f6f2eb;--card:#fffdf9;--ink:#1f1b16;--mut:#6b6258;--line:#e3d9c8;--acc:#e8590c;--ok:#1f9d55;--warn:#b77900;--bad:#c92a2a}
+*{box-sizing:border-box}body{margin:0;font:14px/1.4 system-ui,sans-serif;background:var(--bg);color:var(--ink)}
+header{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:10px 16px;border-bottom:1px solid var(--line);background:var(--card)}
+h1{font-size:18px;margin:0 12px 0 0}main{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:12px;padding:12px}
+@media(max-width:1100px){main{grid-template-columns:1fr}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:12px}
+button,select,input,textarea{font:inherit;border:1px solid var(--line);border-radius:8px;padding:6px 10px;background:#fff;color:var(--ink)}
+button{cursor:pointer}button.on{background:var(--acc);color:#fff;border-color:var(--acc)}button.bad{color:var(--bad)}
+canvas{width:100%;height:auto;background:#fff;border:1px solid var(--line);border-radius:12px;display:block}
+.kpi{display:grid;grid-template-columns:1fr 1fr;gap:6px}.kpi div{background:var(--bg);border-radius:8px;padding:6px 8px}.kpi b{display:block;font-size:18px}
+.mut{color:var(--mut);font-size:12px}table{width:100%;border-collapse:collapse}td,th{padding:3px 4px;text-align:left;font-size:12px;border-bottom:1px solid var(--line)}
+.pill{display:inline-block;padding:1px 8px;border-radius:99px;font-size:11px;color:#fff}
+.assume{background:#fff3cd;border:1px solid #f0d98a;border-radius:8px;padding:6px 8px;font-size:12px}
+textarea{width:100%;height:160px;font:12px/1.3 ui-monospace,monospace}
+#sync.ok{color:var(--ok)}#sync.err{color:var(--bad)}
+</style></head><body>
+<header>
+  <h1>Simulateur d'atelier</h1>
+  <button id="play" class="on">Pause</button>
+  <label>Vitesse <select id="speed"><option value="1">x1</option><option value="10" selected>x10</option><option value="60">x60</option><option value="300">x300</option></select></label>
+  <button id="addOrder">+ Commande</button>
+  <button id="reset">Réinitialiser</button>
+  <label><input type="checkbox" id="syncOn"> Synchroniser avec le jumeau PrintFlow</label>
+  <button id="release">Rendre la main au jumeau</button>
+  <span id="sync" class="mut">sync désactivée</span>
+  <span id="clock" class="mut" style="margin-left:auto"></span>
+</header>
+<main>
+  <section>
+    <canvas id="cv" width="960" height="560" role="img" aria-label="Plan de l'atelier"></canvas>
+    <div class="card" style="margin-top:12px"><b>Hypothèses (ASSUMPTION)</b>
+      <div class="assume" id="assume" style="margin-top:6px"></div>
+      <div class="mut" style="margin-top:6px">Valeurs marquées "repo" : issues du dépôt (simulateur IoT, seuils de surchauffe). Tout le reste est une hypothèse à remplacer par vos vraies données dans le fichier de configuration.</div>
+    </div>
+    <div class="card"><b>Configuration (JSON)</b> <span class="mut">modifiable, aucune valeur n'est codée en dur</span>
+      <textarea id="cfg" spellcheck="false" aria-label="Configuration JSON"></textarea>
+      <div style="margin-top:6px"><button id="apply">Appliquer</button> <input type="file" id="file" accept=".json,application/json"> <span id="cfgErr" class="mut"></span></div>
+    </div>
+  </section>
+  <aside>
+    <div class="card"><b>Indicateurs</b><div class="kpi" id="kpi" style="margin-top:6px"></div><div class="mut" id="bn" style="margin-top:6px"></div></div>
+    <div class="card"><b>Poste sélectionné</b>
+      <div style="margin:6px 0"><select id="sel"></select></div>
+      <div id="det"></div><canvas id="spark" width="300" height="70" style="margin-top:6px"></canvas>
+      <div style="margin-top:8px;display:flex;flex-wrap:wrap;gap:6px">
+        <button data-f="overheat" class="bad">Surchauffe</button><button data-f="stop" class="bad">Arrêt</button><button data-f="vibration" class="bad">Vibration</button>
+        <button data-f="ink_low" class="bad">Encre basse</button><button data-f="maintenance">Maintenance</button><button data-f="clear">Rétablir</button><button id="refill">Recharger encre/film</button>
+      </div>
+    </div>
+    <div class="card"><b>Commandes</b><table id="orders"></table></div>
+    <div class="card"><b>Vu dans PrintFlow</b> <span class="mut">(dernière télémétrie stockée par l'application)</span><table id="seen" style="margin-top:6px"></table></div>
+  </aside>
+</main>
+<script src="engine.js"></script>
+<script>
+const E = WorkshopEngine, $ = id => document.getElementById(id);
+const COLORS = { IDLE: '#868e96', RUNNING: '#1f9d55', STOPPED: '#e0a000', ERROR: '#c92a2a', MAINTENANCE: '#4263eb' };
+let cfg, sim, selected, running = true, last = performance.now(), acc = 0, lastSync = 0;
+const txt = (el, s) => { el.textContent = s; return el; };
+function load(c) { sim = E.create(c); cfg = c; $('cfg').value = JSON.stringify(c, null, 2); selected = c.stations[0].code;
+  const sel = $('sel'); sel.replaceChildren(...c.stations.map(s => { const o = document.createElement('option'); o.value = s.code; o.textContent = s.code + ' · ' + s.name; return o; })); sel.value = selected;
+  const cv = $('cv'); cv.width = c.floor.width; cv.height = c.floor.height; renderAssumptions(); }
+function renderAssumptions() {
+  const out = []; const flat = (o, p) => { if (o && typeof o === 'object') for (const [k, v] of Object.entries(o)) typeof v === 'object' && v ? flat(v, p) : 0; };
+  for (const s of cfg.stations) { const src = s.source || {}; const a = src.all ? ['tout'] : Object.entries(src).filter(([, v]) => String(v).startsWith('assumption')).map(([k]) => k); if (a.length) out.push(s.code + ': ' + a.join(', ')); }
+  for (const k of ['orders', 'operators', 'sensors', 'floor']) if (cfg[k] && /assumption/.test(cfg[k].source || '')) out.push(k + ': ' + cfg[k].source);
+  $('assume').replaceChildren(...out.map(l => { const d = document.createElement('div'); d.textContent = '• ' + l; return d; }));
+}
+function draw() {
+  const cv = $('cv'), g = cv.getContext('2d'); g.clearRect(0, 0, cv.width, cv.height); g.font = '13px system-ui';
+  for (const z of cfg.zones) { g.fillStyle = z.color; g.fillRect(z.x, z.y, z.w, z.h); g.fillStyle = '#6b6258'; g.fillText(z.label, z.x + 8, z.y + 16); }
+  g.strokeStyle = '#99907f'; g.lineWidth = 2; g.fillStyle = '#99907f';
+  for (const s of cfg.stations) if (s.next) { const a = s, b = cfg.stations.find(x => x.code === s.next); const x1 = a.x + a.w, y1 = a.y + a.h / 2, x2 = b.x, y2 = b.y + b.h / 2; g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.stroke(); g.beginPath(); g.arc(x2, y2, 4, 0, 7); g.fill(); }
+  for (const s of cfg.stations) {
+    const m = sim.stations[s.code]; g.fillStyle = '#fff'; g.strokeStyle = COLORS[m.status]; g.lineWidth = s.code === selected ? 5 : 3; g.fillRect(s.x, s.y, s.w, s.h); g.strokeRect(s.x, s.y, s.w, s.h);
+    g.fillStyle = COLORS[m.status]; g.fillRect(s.x, s.y, s.w, 6);
+    g.fillStyle = '#1f1b16'; g.fillText(s.code, s.x + 6, s.y + 24); g.fillStyle = '#6b6258'; g.font = '11px system-ui';
+    g.fillText(s.name, s.x + 6, s.y + 38); g.fillText(m.status + (s.type !== 'MANUAL' ? ' · ' + m.temp.toFixed(0) + '°C' : ''), s.x + 6, s.y + 52);
+    g.fillText('file ' + m.queue + ' · en cours ' + m.inProc, s.x + 6, s.y + 66);
+    g.fillStyle = '#e3d9c8'; g.fillRect(s.x + 6, s.y + s.h - 12, s.w - 12, 5); g.fillStyle = COLORS.RUNNING; g.fillRect(s.x + 6, s.y + s.h - 12, (s.w - 12) * (m.inProc ? Math.min(1, m.progress / s.cycleSeconds) : 0), 5); g.font = '13px system-ui';
+  }
+}
+function pill(status) { const s = document.createElement('span'); s.className = 'pill'; s.style.background = COLORS[status]; s.textContent = status; return s; }
+function panel() {
+  const k = E.kpis(sim), h = Math.floor(k.simSeconds / 3600), mi = Math.floor(k.simSeconds % 3600 / 60);
+  txt($('clock'), 'temps simulé ' + h + ' h ' + String(mi).padStart(2, '0'));
+  const items = [['Débit pièces/h', k.throughputPerHour.toFixed(1)], ['Terminées', k.completedPieces], ['En cours (WIP)', k.wip], ['Rebuts', k.rejectedPieces], ['Rendement', (k.yield * 100).toFixed(1) + ' %'], ['Commandes finies', k.completedOrders]];
+  $('kpi').replaceChildren(...items.map(([a, b]) => { const d = document.createElement('div'); d.append(txt(document.createElement('span'), a), txt(document.createElement('b'), String(b))); d.firstChild.className = 'mut'; return d; }));
+  txt($('bn'), 'Goulot probable : ' + (k.bottleneck || '-') + ' · recharges auto : ' + k.refills);
+  const m = sim.stations[selected], s = m.spec, det = $('det'); det.replaceChildren();
+  const row = (a, b) => { const d = document.createElement('div'); d.append(txt(document.createElement('span'), a + ' : '), typeof b === 'string' ? document.createTextNode(b) : b); det.append(d); };
+  row('État', pill(m.status)); row('Température', m.temp.toFixed(1) + ' °C (seuil ' + (s.overheatC < 900 ? s.overheatC : '-') + ')'); row('Vibration', m.vib.toFixed(2) + ' mm/s');
+  row('Puissance', m.kw.toFixed(2) + ' kW · ' + m.energy.toFixed(2) + ' kWh'); row('Compteur', m.counter + ' (bons ' + m.good + ', rebuts ' + m.reject + ')'); row('Cadence', m.speed.toFixed(0) + ' pièces/h (cycle ' + s.cycleSeconds + ' s, lot ' + s.batch + ')');
+  if (s.inkDrainPerPiece > 0) row('Encres C/M/Y/K/W', ['C', 'M', 'Y', 'K', 'W'].map(c => m.ink[c].toFixed(0)).join(' / ') + ' % · film ' + m.film.toFixed(0) + ' %');
+  const sp = $('spark').getContext('2d'); sp.clearRect(0, 0, 300, 70); sp.strokeStyle = COLORS.RUNNING; sp.beginPath();
+  const H = m.history; const lo = Math.min(...H.map(x => x.temp), 20), hi = Math.max(...H.map(x => x.temp), 40, s.overheatC < 900 ? s.overheatC : 0);
+  H.forEach((p, i) => { const x = i * 300 / 120, y = 66 - (p.temp - lo) / (hi - lo) * 60; i ? sp.lineTo(x, y) : sp.moveTo(x, y); }); sp.stroke();
+  if (s.overheatC < 900) { sp.strokeStyle = COLORS.ERROR; sp.setLineDash([4, 3]); const y = 66 - (s.overheatC - lo) / (hi - lo) * 60; sp.beginPath(); sp.moveTo(0, y); sp.lineTo(300, y); sp.stroke(); sp.setLineDash([]); }
+  const t = $('orders'); t.replaceChildren(); for (const o of sim.orders.slice(-8).reverse()) { const r = t.insertRow(); [o.id, o.done + '/' + o.qty, o.finishedAt === null ? 'en cours' : 'fini'].forEach(v => txt(r.insertCell(), v)); }
+}
+function frame(now) {
+  const dt = Math.min(0.25, (now - last) / 1000); last = now;
+  if (running) { acc += dt * Number($('speed').value); const n = Math.floor(acc); acc -= n; for (let i = 0; i < Math.min(n, 3000); i++) E.step(sim, 1); }
+  draw(); panel(); if ($('syncOn').checked && now - lastSync > 3000) { lastSync = now; sync(); }
+  requestAnimationFrame(frame);
+}
+async function sync() {
+  const el = $('sync');
+  try { const r = await fetch('/api/sync', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ machines: E.telemetry(sim) }) }); const j = await r.json();
+    if (!r.ok) throw new Error(j.error || r.status); el.className = 'ok'; txt(el, 'sync OK · ' + j.sent + ' machines · ' + new Date().toLocaleTimeString());
+    const v = await fetch('/api/twin-view'); if (v.ok) seen(await v.json()); } catch (e) { el.className = 'err'; txt(el, 'sync en erreur : ' + e.message); }
+}
+function seen(o) { const t = $('seen'); t.replaceChildren(); for (const [c, v] of Object.entries(o)) { const r = t.insertRow(); txt(r.insertCell(), c); txt(r.insertCell(), v.error ? 'erreur' : v.status + ' · ' + Number(v.temperature).toFixed(1) + '°C · n°' + v.counter); } }
+$('play').onclick = () => { running = !running; txt($('play'), running ? 'Pause' : 'Lecture'); $('play').classList.toggle('on', running); };
+$('addOrder').onclick = () => E.addOrder(sim, cfg.orders.quantity.min + Math.floor(Math.random() * (cfg.orders.quantity.max - cfg.orders.quantity.min + 1)));
+$('reset').onclick = () => load(JSON.parse($('cfg').value));
+$('sel').onchange = e => selected = e.target.value;
+document.querySelectorAll('[data-f]').forEach(b => b.onclick = () => E.setFault(sim, selected, b.dataset.f));
+$('refill').onclick = () => E.refill(sim, selected);
+$('apply').onclick = () => { try { const c = JSON.parse($('cfg').value); load(c); txt($('cfgErr'), 'configuration appliquée'); } catch (e) { txt($('cfgErr'), 'Erreur : ' + e.message); } };
+$('file').onchange = async e => { const f = e.target.files[0]; if (f) { $('cfg').value = await f.text(); $('apply').click(); } };
+$('release').onclick = async () => { $('syncOn').checked = false; try { await fetch('/api/release', { method: 'POST', body: '{}' }); txt($('sync'), 'main rendue au jumeau'); } catch (e) { txt($('sync'), 'erreur : ' + e.message); } };
+$('syncOn').onchange = e => txt($('sync'), e.target.checked ? 'sync en cours…' : 'sync désactivée');
+fetch('workshop.config.json').then(r => r.json()).then(c => { load(c); const pre = Number(new URLSearchParams(location.search).get('preroll')) || 0; for (let i = 0; i < Math.min(pre, 86400); i++) E.step(sim, 1); requestAnimationFrame(frame); }).catch(e => document.body.prepend(txt(document.createElement('p'), 'Impossible de charger workshop.config.json : lancez server.py (' + e.message + ')')));
+</script></body></html>
