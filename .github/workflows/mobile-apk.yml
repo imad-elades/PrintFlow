@@ -101,7 +101,8 @@ jobs:
 
       - name: Allow http:// (only if requested)
         if: ${{ steps.cfg.outputs.build_apk == 'true' && steps.cfg.outputs.allow_cleartext == 'true' }}
-        run: grep -q 'android:usesCleartextTraffic=' android/app/src/main/AndroidManifest.xml || sed -i 's#<application #<application android:usesCleartextTraffic="true" #' android/app/src/main/AndroidManifest.xml
+        run: |
+          grep -q 'android:usesCleartextTraffic=' android/app/src/main/AndroidManifest.xml || sed -i 's|<application |<application android:usesCleartextTraffic="true" |' android/app/src/main/AndroidManifest.xml
 
       - name: Prepare release keystore
         id: ks
