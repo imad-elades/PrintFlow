@@ -32,6 +32,10 @@ spring:
           auth: ${SMTP_AUTH:false}
           starttls:
             enable: ${SMTP_STARTTLS:false}
+            required: ${SMTP_STARTTLS:false}
+          connectiontimeout: 5000
+          timeout: 5000
+          writetimeout: 5000
     from: ${SMTP_FROM:PrintFlow <no-reply@printflow.local>}
 
 management:

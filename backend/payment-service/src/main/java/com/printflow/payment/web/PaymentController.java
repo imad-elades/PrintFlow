@@ -373,8 +373,8 @@ public class PaymentController {
     /** SMTP self-test (admin only): sends a real mail through the configured SMTP. */
     @PostMapping("/test-email") @PreAuthorize("hasAuthority('ROLE_ADMIN')")
     public Map<String, Object> testEmail(@RequestBody Map<String, String> body) {
-        boolean sent = mail.send(body.get("to"), "Test SMTP PrintFlow", "Bonjour,\n\nCeci est un test SMTP depuis PrintFlow.\n\nPrintFlow");
-        return Map.of("sent", sent);
+        MailService.SendResult r = mail.sendDetailed(body.get("to"), "Test SMTP PrintFlow", "Bonjour,\n\nCeci est un test SMTP depuis PrintFlow.\n\nPrintFlow");
+        return r.sent() ? Map.of("sent", true) : Map.of("sent", false, "error", r.error() == null ? "SMTP send failed" : r.error());
     }
 
     private static boolean isMine(Payment p) {

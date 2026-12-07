@@ -69,6 +69,23 @@ class KeycloakRealmTest(unittest.TestCase):
         self.assertEqual(prod["user"], "apikey")
         self.assertEqual(prod["password"], "demo-placeholder-password")
 
+        gmail = ksc.smtp_config_from_env({
+            "SMTP_HOST": "smtp.gmail.com",
+            "SMTP_PORT": "587",
+            "SMTP_FROM": "PrintFlow <atelier.demo@gmail.com>",
+            "SMTP_AUTH": "true",
+            "SMTP_STARTTLS": "true",
+            "SMTP_USER": "atelier.demo@gmail.com",
+            "SMTP_PASSWORD": "app-password-placeholder",
+        })
+        self.assertEqual(gmail["host"], "smtp.gmail.com")
+        self.assertEqual(gmail["port"], "587")
+        self.assertEqual(gmail["auth"], "true")
+        self.assertEqual(gmail["starttls"], "true")
+        self.assertEqual(gmail["ssl"], "false")
+        self.assertEqual(gmail["from"], "atelier.demo@gmail.com")
+        self.assertEqual(gmail["user"], "atelier.demo@gmail.com")
+
     def test_email_theme_escapes_apostrophes_for_messageformat(self):
         root = pathlib.Path(__file__).resolve().parents[1] / "infrastructure" / "keycloak" / "themes" / "printflow"
         for rel in ("email/messages/messages_fr.properties", "login/messages/messages_fr.properties"):
