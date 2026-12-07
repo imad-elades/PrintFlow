@@ -1,8 +1,17 @@
 name: Mobile APK (signed)
 
-# Manual build: GitHub tab "Actions" > "Mobile APK (signed)" > "Run workflow".
-# The workflow file must exist on the DEFAULT branch for the button to appear; the "Use workflow from" menu then lets you pick your branch.
+# Automatic build on push (when mobile/ changes) + manual build: Actions > "Mobile APK (signed)" > "Run workflow".
+# For automatic push builds, configure repository Variables (Settings > Secrets and variables > Actions > Variables):
+#   MOBILE_API_URL, MOBILE_KEYCLOAK_URL, and optional MOBILE_DEV_PASSWORD_LOGIN / MOBILE_ALLOW_CLEARTEXT.
 on:
+  push:
+    branches:
+      - main
+      - audit/printflow-v4
+    paths:
+      - "mobile/**"
+      - "scripts/patch_signing.py"
+      - ".github/workflows/mobile-apk.yml"
   workflow_dispatch:
     inputs:
       api_url:
@@ -33,13 +42,37 @@ jobs:
       run:
         working-directory: mobile
     env:
-      EXPO_PUBLIC_API_URL: ${{ inputs.api_url }}
-      EXPO_PUBLIC_KEYCLOAK_URL: ${{ inputs.keycloak_url }}
-      EXPO_PUBLIC_DEV_PASSWORD_LOGIN: ${{ inputs.dev_password_login }}
-      EXPO_PUBLIC_ALLOW_CLEARTEXT: ${{ inputs.allow_cleartext }}
       CI: "true"
     steps:
       - uses: actions/checkout@v4
+
+      - name: Resolve build configuration
+        id: cfg
+        env:
+          IN_API: ${{ inputs.api_url }}
+          IN_KC: ${{ inputs.keycloak_url }}
+          IN_DEV_PW: ${{ inputs.dev_password_login }}
+          IN_CLEAR: ${{ inputs.allow_cleartext }}
+          VAR_API: ${{ vars.MOBILE_API_URL }}
+          VAR_KC: ${{ vars.MOBILE_KEYCLOAK_URL }}
+          VAR_DEV_PW: ${{ vars.MOBILE_DEV_PASSWORD_LOGIN }}
+          VAR_CLEAR: ${{ vars.MOBILE_ALLOW_CLEARTEXT }}
+        run: |
+          API_URL="${IN_API:-$VAR_API}"
+          KC_URL="${IN_KC:-$VAR_KC}"
+          DEV_PW="${IN_DEV_PW:-${VAR_DEV_PW:-false}}"
+          ALLOW_CLEAR="${IN_CLEAR:-${VAR_CLEAR:-false}}"
+          echo "EXPO_PUBLIC_API_URL=$API_URL" >> "$GITHUB_ENV"
+          echo "EXPO_PUBLIC_KEYCLOAK_URL=$KC_URL" >> "$GITHUB_ENV"
+          echo "EXPO_PUBLIC_DEV_PASSWORD_LOGIN=$DEV_PW" >> "$GITHUB_ENV"
+          echo "EXPO_PUBLIC_ALLOW_CLEARTEXT=$ALLOW_CLEAR" >> "$GITHUB_ENV"
+          echo "allow_cleartext=$ALLOW_CLEAR" >> "$GITHUB_OUTPUT"
+          if [ -n "$API_URL" ] && [ -n "$KC_URL" ]; then
+            echo "build_apk=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "build_apk=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::Skipping APK build on push: configure repository Variables MOBILE_API_URL and MOBILE_KEYCLOAK_URL in Settings > Secrets and variables > Actions > Variables."
+          fi
 
       - uses: actions/setup-node@v4
         with:
@@ -61,16 +94,18 @@ jobs:
           npx jest --ci
 
       - name: Generate native Android project
+        if: ${{ steps.cfg.outputs.build_apk == 'true' }}
         env:
           NODE_ENV: production
         run: npx expo prebuild --platform android --no-install --clean
 
       - name: Allow http:// (only if requested)
-        if: ${{ inputs.allow_cleartext == 'true' }}
+        if: ${{ steps.cfg.outputs.build_apk == 'true' && steps.cfg.outputs.allow_cleartext == 'true' }}
         run: grep -q 'android:usesCleartextTraffic=' android/app/src/main/AndroidManifest.xml || sed -i 's#<application #<application android:usesCleartextTraffic="true" #' android/app/src/main/AndroidManifest.xml
 
       - name: Prepare release keystore
         id: ks
+        if: ${{ steps.cfg.outputs.build_apk == 'true' }}
         env:
           KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
         run: |
@@ -83,10 +118,11 @@ jobs:
           fi
 
       - name: Wire release signing into Gradle
-        if: ${{ steps.ks.outputs.signed == 'true' }}
+        if: ${{ steps.cfg.outputs.build_apk == 'true' && steps.ks.outputs.signed == 'true' }}
         run: python3 ../scripts/patch_signing.py android/app/build.gradle
 
       - name: Build release APK
+        if: ${{ steps.cfg.outputs.build_apk == 'true' }}
         working-directory: mobile/android
         env:
           NODE_ENV: production
@@ -97,6 +133,7 @@ jobs:
         run: chmod +x ./gradlew && ./gradlew assembleRelease --no-daemon
 
       - name: Show APK signature
+        if: ${{ steps.cfg.outputs.build_apk == 'true' }}
         run: |
           APK=$(ls android/app/build/outputs/apk/release/*.apk | head -1)
           "$ANDROID_HOME"/build-tools/*/apksigner verify --print-certs "$APK" | head -5 || true
@@ -107,6 +144,7 @@ jobs:
         run: rm -f "$RUNNER_TEMP/release.keystore"
 
       - uses: actions/upload-artifact@v4
+        if: ${{ steps.cfg.outputs.build_apk == 'true' }}
         with:
           name: printflow-apk-${{ github.run_number }}
           path: mobile/android/app/build/outputs/apk/release/*.apk
