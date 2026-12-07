@@ -129,6 +129,6 @@ public class InventoryService {
 
     /** Low-stock alerts: available quantity at or under the minimum threshold. */
     public List<StockView> alerts() {
-        return materials.findAll().stream().filter(Material::getActive).map(InventoryService::view).filter(StockView::low).toList();
+        return materials.findLowStock().stream().map(InventoryService::view).toList();
     }
 }

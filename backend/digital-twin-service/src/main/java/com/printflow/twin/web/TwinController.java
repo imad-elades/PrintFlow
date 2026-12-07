@@ -90,6 +90,12 @@ public class TwinController {
 
     private static Double num(Object o) { return o instanceof Number n ? n.doubleValue() : null; }
 
+    /** The recent window plus the newest point of every machine (the latestTelemetry pass keeps the max per machine). */
+    private Map<String, Object> withLatest(Map<String, Object> page, List<Map<String, Object>> latest) {
+        List<Map<String, Object>> all = new ArrayList<>(content(page)); all.addAll(latest);
+        return Map.of("content", all);
+    }
+
     /** Latest point per machine; also fills {@code hist} (up to 40 most recent points per machine, oldest first). */
     private Map<String, Map<String, Object>> latestTelemetry(Map<String, Object> page, Map<String, List<Map<String, Object>>> hist) {
         Map<String, Map<String, Object>> latest = new HashMap<>();
@@ -163,11 +169,16 @@ public class TwinController {
         final String token = CurrentUser.tokenValue();
         CompletableFuture<List<Map<String, Object>>> machinesFut = CompletableFuture.supplyAsync(() -> content(relay.get(iot, "/api/machines?size=100", token)), pool);
         CompletableFuture<Map<String, Object>> telPageFut = CompletableFuture.supplyAsync(() -> relay.get(iot, "/api/telemetry?size=500", token), pool);
+        // B2: the newest point of EVERY machine, so a quiet machine keeps its last value instead of falling out of the 500-row window.
+        CompletableFuture<List<Map<String, Object>>> latestFut = CompletableFuture.supplyAsync(() -> {
+            try { return content(relay.get(iot, "/api/telemetry/latest", token)); }
+            catch (RuntimeException e) { return List.<Map<String, Object>>of(); }
+        }, pool);
         CompletableFuture<Long> backlogFut = CompletableFuture.supplyAsync(() -> computeBacklog(token), pool);
 
         List<Map<String, Object>> machines = machinesFut.join();
         Map<String, List<Map<String, Object>>> hist = new HashMap<>();
-        Map<String, Map<String, Object>> tel = latestTelemetry(telPageFut.join(), hist);
+        Map<String, Map<String, Object>> tel = latestTelemetry(withLatest(telPageFut.join(), latestFut.join()), hist);
         Long b = backlogFut.join();
         List<Map<String, Object>> out = new ArrayList<>();
         Map<String, Integer> perZone = new HashMap<>();

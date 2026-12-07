@@ -6,23 +6,6 @@ import { inject } from '@angular/core';
 import { AuthService } from './auth.service';
 import { DashboardPage } from './pages/dashboard.page';
 import { ListPage, ListConfig } from './pages/list.page';
-import { OrderNewPage } from './pages/order-new.page';
-import { OrderDetailPage } from './pages/order-detail.page';
-import { ProductionDetailPage } from './pages/production-detail.page';
-import { WallPage } from './pages/wall.page';
-import { ProfilePage } from './pages/profile.page';
-import { MyTasksPage } from './pages/my-tasks.page';
-import { UsersPage } from './pages/users.page';
-import { AssistantSettingsPage } from './pages/assistant-settings.page';
-import { ShopPage } from './pages/shop.page';
-import { MyOrdersPage } from './pages/my-orders.page';
-import { PaymentsPage } from './pages/payments.page';
-import { TwinPage } from './pages/twin.page';
-import { InspectionNewPage } from './pages/inspection-new.page';
-import { NotificationsPage } from './modules/notifications';
-import { MessagesPage } from './modules/messages.page';
-import { AgilePage } from './modules/agile.page';
-import { PlanningPage } from './modules/planning.page';
 
 const EMP = ['ADMIN', 'MANAGER', 'SALES', 'PRODUCTION_MANAGER', 'OPERATOR', 'WAREHOUSE', 'QUALITY', 'MAINTENANCE'];
 
@@ -112,21 +95,21 @@ export const routes: Routes = [
   { path: 'inscription', canMatch: [anonymous], component: SignupPage },
   { path: 'no-access', component: NoAccessPage },
   { path: '', component: DashboardPage, canActivate: [customerHome, roleGuard(EMP)] },
-  { path: 'shop', component: ShopPage, canActivate: [roleGuard(['CUSTOMER', 'ADMIN'])] },
-  { path: 'my-orders', component: MyOrdersPage, canActivate: [roleGuard(['CUSTOMER', 'ADMIN'])] },
+  { path: 'shop', loadComponent: () => import('./pages/shop.page').then(m => m.ShopPage), canActivate: [roleGuard(['CUSTOMER', 'ADMIN'])] },
+  { path: 'my-orders', loadComponent: () => import('./pages/my-orders.page').then(m => m.MyOrdersPage), canActivate: [roleGuard(['CUSTOMER', 'ADMIN'])] },
   listRoute('customers', 'customers', ['ADMIN', 'MANAGER', 'SALES', 'PRODUCTION_MANAGER']),
   listRoute('products', 'products', EMP),
   listRoute('variants', 'variants', EMP),
   listRoute('artworks', 'artworks', ['ADMIN', 'MANAGER', 'SALES']),
   listRoute('quotes', 'quotes', ['ADMIN', 'MANAGER', 'SALES']),
   { path: 'orders', component: ListPage, data: { config: LISTS['orders'], newLink: '/orders/new' }, canActivate: [roleGuard(['ADMIN', 'MANAGER', 'SALES', 'PRODUCTION_MANAGER', 'OPERATOR', 'QUALITY'])] },
-  { path: 'orders/new', component: OrderNewPage, canActivate: [roleGuard(['ADMIN', 'SALES'])] },
-  { path: 'orders/:id', component: OrderDetailPage, canActivate: [roleGuard(['ADMIN', 'MANAGER', 'SALES', 'PRODUCTION_MANAGER', 'OPERATOR', 'QUALITY'])] },
+  { path: 'orders/new', loadComponent: () => import('./pages/order-new.page').then(m => m.OrderNewPage), canActivate: [roleGuard(['ADMIN', 'SALES'])] },
+  { path: 'orders/:id', loadComponent: () => import('./pages/order-detail.page').then(m => m.OrderDetailPage), canActivate: [roleGuard(['ADMIN', 'MANAGER', 'SALES', 'PRODUCTION_MANAGER', 'OPERATOR', 'QUALITY'])] },
   listRoute('production', 'production', ['ADMIN', 'MANAGER', 'PRODUCTION_MANAGER', 'OPERATOR', 'WAREHOUSE', 'QUALITY', 'SALES']),
-  { path: 'production/:id', component: ProductionDetailPage, canActivate: [roleGuard(['ADMIN', 'MANAGER', 'PRODUCTION_MANAGER', 'OPERATOR', 'WAREHOUSE', 'QUALITY', 'SALES'])] },
-  { path: 'wall', component: WallPage, canActivate: [roleGuard(['ADMIN', 'MANAGER', 'PRODUCTION_MANAGER', 'OPERATOR', 'QUALITY', 'MAINTENANCE'])] },
-  { path: 'profile', component: ProfilePage, canActivate: [roleGuard([...EMP, 'CUSTOMER'])] },
-  { path: 'my-tasks', component: MyTasksPage, canActivate: [roleGuard(['OPERATOR', 'PRODUCTION_MANAGER', 'ADMIN'])] },
+  { path: 'production/:id', loadComponent: () => import('./pages/production-detail.page').then(m => m.ProductionDetailPage), canActivate: [roleGuard(['ADMIN', 'MANAGER', 'PRODUCTION_MANAGER', 'OPERATOR', 'WAREHOUSE', 'QUALITY', 'SALES'])] },
+  { path: 'wall', loadComponent: () => import('./pages/wall.page').then(m => m.WallPage), canActivate: [roleGuard(['ADMIN', 'MANAGER', 'PRODUCTION_MANAGER', 'OPERATOR', 'QUALITY', 'MAINTENANCE'])] },
+  { path: 'profile', loadComponent: () => import('./pages/profile.page').then(m => m.ProfilePage), canActivate: [roleGuard([...EMP, 'CUSTOMER'])] },
+  { path: 'my-tasks', loadComponent: () => import('./pages/my-tasks.page').then(m => m.MyTasksPage), canActivate: [roleGuard(['OPERATOR', 'PRODUCTION_MANAGER', 'ADMIN'])] },
   listRoute('workstations', 'workstations', ['ADMIN', 'PRODUCTION_MANAGER', 'OPERATOR', 'MANAGER', 'MAINTENANCE', 'QUALITY', 'WAREHOUSE', 'SALES']),
   listRoute('incidents', 'incidents', ['ADMIN', 'MANAGER', 'PRODUCTION_MANAGER', 'OPERATOR', 'QUALITY']),
   listRoute('stocks', 'stocks', ['ADMIN', 'MANAGER', 'PRODUCTION_MANAGER', 'WAREHOUSE', 'QUALITY']),
@@ -136,16 +119,16 @@ export const routes: Routes = [
   listRoute('telemetry', 'telemetry', ['ADMIN', 'MANAGER', 'PRODUCTION_MANAGER', 'OPERATOR', 'QUALITY', 'MAINTENANCE']),
   listRoute('events', 'events', ['ADMIN', 'MANAGER', 'PRODUCTION_MANAGER', 'OPERATOR', 'QUALITY', 'MAINTENANCE']),
   listRoute('inspections', 'inspections', ['ADMIN', 'MANAGER', 'PRODUCTION_MANAGER', 'OPERATOR', 'QUALITY', 'MAINTENANCE']),
-  { path: 'quality/new', component: InspectionNewPage, canActivate: [roleGuard(['ADMIN', 'QUALITY'])] },
+  { path: 'quality/new', loadComponent: () => import('./pages/inspection-new.page').then(m => m.InspectionNewPage), canActivate: [roleGuard(['ADMIN', 'QUALITY'])] },
   listRoute('maintenance', 'maintenance', ['ADMIN', 'MANAGER', 'PRODUCTION_MANAGER', 'OPERATOR', 'QUALITY', 'MAINTENANCE']),
-  { path: 'payments', component: PaymentsPage, canActivate: [roleGuard(['ADMIN', 'MANAGER', 'SALES'])] },
-  { path: 'twin', component: TwinPage, canActivate: [roleGuard(['ADMIN', 'MANAGER', 'PRODUCTION_MANAGER', 'OPERATOR', 'QUALITY', 'MAINTENANCE'])] },
-  { path: 'notifications', component: NotificationsPage, canActivate: [roleGuard(EMP)] },
-  { path: 'messages', component: MessagesPage, canActivate: [roleGuard(EMP)] },
-  { path: 'agile', component: AgilePage, canActivate: [roleGuard(EMP)] },
-  { path: 'planning', component: PlanningPage, canActivate: [roleGuard(EMP)] },
-  { path: 'users', component: UsersPage, canActivate: [roleGuard(['ADMIN'])] },
-  { path: 'assistant-settings', component: AssistantSettingsPage, canActivate: [roleGuard(['ADMIN'])] },
+  { path: 'payments', loadComponent: () => import('./pages/payments.page').then(m => m.PaymentsPage), canActivate: [roleGuard(['ADMIN', 'MANAGER', 'SALES'])] },
+  { path: 'twin', loadComponent: () => import('./pages/twin.page').then(m => m.TwinPage), canActivate: [roleGuard(['ADMIN', 'MANAGER', 'PRODUCTION_MANAGER', 'OPERATOR', 'QUALITY', 'MAINTENANCE'])] },
+  { path: 'notifications', loadComponent: () => import('./modules/notifications').then(m => m.NotificationsPage), canActivate: [roleGuard(EMP)] },
+  { path: 'messages', loadComponent: () => import('./modules/messages.page').then(m => m.MessagesPage), canActivate: [roleGuard(EMP)] },
+  { path: 'agile', loadComponent: () => import('./modules/agile.page').then(m => m.AgilePage), canActivate: [roleGuard(EMP)] },
+  { path: 'planning', loadComponent: () => import('./modules/planning.page').then(m => m.PlanningPage), canActivate: [roleGuard(EMP)] },
+  { path: 'users', loadComponent: () => import('./pages/users.page').then(m => m.UsersPage), canActivate: [roleGuard(['ADMIN'])] },
+  { path: 'assistant-settings', loadComponent: () => import('./pages/assistant-settings.page').then(m => m.AssistantSettingsPage), canActivate: [roleGuard(['ADMIN'])] },
   { path: '**', redirectTo: '' },
 ];
 

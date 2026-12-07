@@ -44,7 +44,7 @@ export class WallPage implements OnInit, OnDestroy {
   tiles = signal<Tile[]>([]); error = signal('');
   private timer: any;
   fr(s: string) { return STATUS_FR[s] ?? s; }
-  ngOnInit() { this.load(); this.timer = setInterval(() => this.load(), 5000); }
+  ngOnInit() { this.load(); this.timer = setInterval(() => { if (!document.hidden) this.load(); }, 5000); }
   ngOnDestroy() { clearInterval(this.timer); }
   load() {
     this.api.get('/api/machines', { size: 100 }).pipe(

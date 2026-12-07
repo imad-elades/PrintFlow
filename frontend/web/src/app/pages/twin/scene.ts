@@ -35,7 +35,16 @@ export class TwinScene {
     loop();
   }
 
-  dispose() { cancelAnimationFrame(this.raf); this.ro?.disconnect(); this.renderer.dispose(); }
+  dispose() {
+    cancelAnimationFrame(this.raf); this.ro?.disconnect();
+    // Free GPU memory: geometries, materials and their textures (renderer.dispose alone leaves them allocated).
+    this.scene.traverse((o: any) => {
+      o.geometry?.dispose?.();
+      const mats = Array.isArray(o.material) ? o.material : o.material ? [o.material] : [];
+      for (const m of mats) { for (const v of Object.values(m)) (v as any)?.isTexture && (v as any).dispose(); m.dispose?.(); }
+    });
+    this.renderer.dispose();
+  }
 
   private pick(e: PointerEvent) {
     const r = this.renderer.domElement.getBoundingClientRect(); this.ptr.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);

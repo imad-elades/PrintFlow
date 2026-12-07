@@ -55,7 +55,7 @@ export class MessagesPage implements OnInit, OnDestroy {
   groups() { return this.chans().filter(c => c.kind !== 'DIRECT'); } directs() { return this.chans().filter(c => c.kind === 'DIRECT'); }
   ngOnInit() {
     this.loadChans(true); this.api.get('/api/comm/directory').subscribe({ next: (p: any) => this.people.set(p.filter((u: any) => u.username !== this.auth.username)), error: () => {} });
-    this.t = setInterval(() => { this.loadChans(false); this.refresh(); }, 5000);
+    this.t = setInterval(() => { if (!document.hidden) { this.loadChans(false); this.refresh(); } }, 5000);
   }
   ngOnDestroy() { clearInterval(this.t); }
   loadChans(first: boolean) {

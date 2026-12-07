@@ -144,4 +144,24 @@ class IotQualityTest {
         call("/api/maintenance-orders/" + m.get("id").asText() + "/status", "MAINTENANCE", Map.of("status", "OPEN"), 409);
         mvc.perform(get("/api/quality/kpis").with(as("MANAGER"))).andExpect(status().isOk()).andExpect(jsonPath("$.conformityRate").isNumber()).andExpect(jsonPath("$.machinesByStatus.IDLE").isNumber());
     }
+
+    @Test void latestTelemetryReturnsOneNewestRowPerMachine_B2_B5() throws Exception {
+        String a = machine("M-LAT-A"), b = machine("M-LAT-B");
+        call("/api/telemetry", "MAINTENANCE", Map.of("machineId", a, "status", "RUNNING", "temperature", 40.0, "counter", 1), 202);
+        call("/api/telemetry", "MAINTENANCE", Map.of("machineId", b, "status", "IDLE", "temperature", 20.0, "counter", 1), 202);
+        call("/api/telemetry", "MAINTENANCE", Map.of("machineId", a, "status", "ERROR", "temperature", 45.0, "counter", 2), 202);
+        JsonNode r = json.readTree(mvc.perform(get("/api/telemetry/latest").with(as("MANAGER"))).andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        int forA = 0, forB = 0; String statusA = "";
+        for (JsonNode t : r.get("content")) {
+            if (t.get("machineId").asText().equals(a)) { forA++; statusA = t.get("status").asText(); }
+            if (t.get("machineId").asText().equals(b)) forB++;
+        }
+        assertThat(forA).isEqualTo(1); assertThat(forB).isEqualTo(1); assertThat(statusA).isEqualTo("ERROR");
+        mvc.perform(get("/api/telemetry/latest").with(as("CUSTOMER"))).andExpect(status().isForbidden());
+        // KPI aggregates: machine counts per status add up to the number of machines
+        JsonNode k = json.readTree(mvc.perform(get("/api/quality/kpis").with(as("MANAGER"))).andReturn().getResponse().getContentAsString());
+        long sum = 0; for (JsonNode v : k.get("machinesByStatus")) sum += v.asLong();
+        long total = json.readTree(mvc.perform(get("/api/machines").param("size", "200").with(as("MANAGER"))).andReturn().getResponse().getContentAsString()).get("content").size();
+        assertThat(sum).isEqualTo(total);
+    }
 }

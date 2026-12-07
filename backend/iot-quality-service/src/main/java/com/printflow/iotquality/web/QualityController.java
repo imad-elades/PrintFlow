@@ -10,7 +10,7 @@ import com.printflow.iotquality.web.dto.Requests.*;
 import com.printflow.iotquality.web.error.*;
 import jakarta.validation.Valid;
 import java.time.Instant;
-import java.util.UUID;
+import java.util.*;
 import org.springframework.data.domain.*;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.data.web.PageableDefault;
@@ -71,6 +71,13 @@ public class QualityController {
     public Kpis kpis() { return quality.kpis(); }
 
     // ---- telemetry
+    /** Newest point of every machine (one row per machine, whatever the telemetry volume of the others). */
+    @GetMapping("/telemetry/latest") @PreAuthorize(READ)
+    public Map<String, Object> latestTelemetry() {
+        List<TelemetryDto> out = new ArrayList<>();
+        for (Machine m : machines.findAll()) telemetry.findFirstByMachineIdOrderByRecordedAtDesc(m.getId()).ifPresent(t -> out.add(TelemetryDto.from(t)));
+        return Map.of("content", out);
+    }
     @GetMapping("/telemetry") @PreAuthorize(READ)
     public Page<TelemetryDto> telemetry(@RequestParam(required = false) UUID machineId, @RequestParam(required = false) Instant from, @RequestParam(required = false) Instant to,
                                         @PageableDefault(size = 50, sort = "recordedAt", direction = Sort.Direction.DESC) Pageable p) {

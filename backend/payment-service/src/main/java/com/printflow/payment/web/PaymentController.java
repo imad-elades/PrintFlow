@@ -362,12 +362,12 @@ public class PaymentController {
         return out;
     }
 
-    /** Staff: all payments, newest first. */
+    /** Staff: payments, newest first. Bounded: {@code limit} defaults to 200, maximum 500 (was an unbounded findAll). */
     @GetMapping @PreAuthorize(STAFF)
-    public List<Map<String, Object>> all() {
-        List<Payment> all = repo.findAll();
-        all.sort(Comparator.comparing((Payment p) -> p.createdAt).reversed());
-        return all.stream().map(PaymentController::view).toList();
+    public List<Map<String, Object>> all(@RequestParam(defaultValue = "200") int limit) {
+        int n = Math.max(1, Math.min(limit, 500));
+        return repo.findAll(org.springframework.data.domain.PageRequest.of(0, n, org.springframework.data.domain.Sort.by(org.springframework.data.domain.Sort.Direction.DESC, "createdAt")))
+            .stream().map(PaymentController::view).toList();
     }
 
     /** SMTP self-test (admin only): sends a real mail through the configured SMTP. */

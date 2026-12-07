@@ -62,13 +62,13 @@ public class QualityService {
     }
 
     public Kpis kpis() {
-        long inspected = 0, defect = 0;
-        for (QualityInspection q : inspections.findAll()) { inspected += q.getInspectedQuantity(); defect += q.getDefectQuantity(); }
+        // Aggregates computed by the database: no full-table load on each call.
+        long inspected = inspections.totalInspected(), defect = inspections.totalDefects();
         Map<String, Long> byStatus = new LinkedHashMap<>();
         for (MachineStatus s : MachineStatus.values()) byStatus.put(s.name(), 0L);
-        for (Machine m : machines.findAll()) byStatus.merge(m.getStatus().name(), 1L, Long::sum);
+        for (Object[] row : machines.countByStatus()) byStatus.put(((MachineStatus) row[0]).name(), ((Number) row[1]).longValue());
         double rej = inspected == 0 ? 0 : (double) defect / inspected;
-        long open = maintenance.findAll().stream().filter(m -> m.getStatus() == MaintenanceStatus.OPEN || m.getStatus() == MaintenanceStatus.IN_PROGRESS).count();
+        long open = maintenance.countByStatusIn(java.util.List.of(MaintenanceStatus.OPEN, MaintenanceStatus.IN_PROGRESS));
         return new Kpis(inspected, defect, inspected == 0 ? 1.0 : 1 - rej, rej, byStatus, open);
     }
 }

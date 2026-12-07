@@ -31,7 +31,7 @@ export interface Notif { id: string; type: string; severity: string; title: stri
 export class NotificationBell implements OnInit, OnDestroy {
   private api = inject(ApiService); private router = inject(Router);
   unread = signal(0); open = signal(false); items = signal<Notif[]>([]); private t: any;
-  ngOnInit() { this.poll(); this.t = setInterval(() => this.poll(), 15000); }
+  ngOnInit() { this.poll(); this.t = setInterval(() => { if (!document.hidden) this.poll(); }, 15000); }
   ngOnDestroy() { clearInterval(this.t); }
   poll() { this.api.get('/api/notifications/unread-count').subscribe({ next: (r: any) => this.unread.set(r.unread ?? 0), error: () => {} }); }
   toggle() { this.open.set(!this.open()); if (this.open()) this.api.get('/api/notifications', { limit: 15 }).subscribe({ next: (r: any) => { this.items.set(r.items ?? []); this.unread.set(r.unread ?? 0); }, error: () => {} }); }

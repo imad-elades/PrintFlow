@@ -79,7 +79,7 @@ export class TwinPage implements OnInit, OnDestroy {
   simMachine = ''; factor = 1.2; hours = 8; canSim = this.auth.hasAny('ADMIN', 'MANAGER', 'PRODUCTION_MANAGER');
   risk = (s: string) => RISK_FR[s] ?? s;
   private timer: any; private scene?: TwinScene;
-  ngOnInit() { this.load(); this.timer = setInterval(() => this.load(), 5000); this.initThree(); }
+  ngOnInit() { this.load(); this.timer = setInterval(() => { if (!document.hidden) this.load(); }, 5000); this.initThree(); }
   ngOnDestroy() { clearInterval(this.timer); this.scene?.dispose(); }
   current() { const s = this.state(); if (!s || !s.machines.length) return null; return s.machines.find((m: any) => m.id === this.sel()) ?? s.machines[0]; }
   dot(st: string) { return '#' + ({ RUNNING: 0x2f9e6b, IDLE: 0x9a9388, STOPPED: 0xd9a21b, ERROR: 0xc23a3a, MAINTENANCE: 0x3a7bc2 } as Record<string, number>)[st]?.toString(16).padStart(6, '0'); }

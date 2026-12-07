@@ -44,7 +44,7 @@ class TwinControllerTest {
         Map<String, Object> first = ctrl.state();
         Map<String, Object> second = ctrl.state();
 
-        assertEquals(3, calls.get(), "only 1 batch of 3 parallel downstream calls within 2s TTL for same role");
+        assertEquals(4, calls.get(), "only 1 batch of 4 parallel downstream calls within 2s TTL for same role");
         assertSame(first, second);
         @SuppressWarnings("unchecked")
         Map<String, Object> kpi = (Map<String, Object>) first.get("kpi");
@@ -80,7 +80,7 @@ class TwinControllerTest {
         Map<String, Object> restricted = ctrl.state();
         Map<String, Object> restrictedCached = ctrl.state();
 
-        assertEquals(6, calls.get(), "broad and restricted roles maintain separate cache entries");
+        assertEquals(8, calls.get(), "broad and restricted roles maintain separate cache entries");
         assertSame(restricted, restrictedCached);
         @SuppressWarnings("unchecked")
         Map<String, Object> kpiBroad = (Map<String, Object>) broad.get("kpi");
