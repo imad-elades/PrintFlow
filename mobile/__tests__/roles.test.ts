@@ -1,4 +1,5 @@
 import { layoutFor, modulesFor, can, docsFor, STAFF_ROLES, MODULES } from '../src/roles';
+import { probeState } from '../src/adminUtil';
 import { parseWhen } from '../src/planningUtil';
 import { inspectionPayload } from '../src/domain';
 import { errorText, ApiError } from '../src/api';
@@ -29,4 +30,7 @@ describe('error texts', () => {
   test('403 is shown as a role refusal', () => { expect(errorText(new ApiError(403, 'x'))).toMatch(/rôle/); });
   test('401 asks to sign in again', () => { expect(errorText(new ApiError(401, 'x'))).toMatch(/Session/); });
   test('network error', () => { expect(errorText(new Error('boom'))).toMatch(/Connexion/); });
+  test('only ADMIN gets the Administration module', () => { expect(can(['ADMIN'], 'ADMIN')).toBe(true); for (const r of ['MANAGER','SALES','PRODUCTION_MANAGER','OPERATOR','WAREHOUSE','QUALITY','MAINTENANCE','CUSTOMER']) expect(can([r], 'ADMIN')).toBe(false); });
+  test('admin module lives under Plus', () => { expect(layoutFor(['ADMIN']).more).toContain('ADMIN'); });
+  test('probeState', () => { expect(probeState(200)).toBe('UP'); expect(probeState(403)).toBe('UP'); expect(probeState(503)).toBe('DOWN'); expect(probeState(0)).toBe('DOWN'); });
 });

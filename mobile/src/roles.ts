@@ -3,7 +3,7 @@
  * This only decides what to SHOW. The server (gateway + services) is the security boundary and answers 403 to anything else.
  * A user with several roles sees the union.
  */
-export type Mod = 'HOME' | 'ORDERS' | 'WORKSHOP' | 'QUALITY' | 'STOCK' | 'MAINT' | 'PAYMENTS' | 'MESSAGES' | 'ALERTS' | 'AGILE' | 'PLANNING' | 'DOCS';
+export type Mod = 'HOME' | 'ORDERS' | 'WORKSHOP' | 'QUALITY' | 'STOCK' | 'MAINT' | 'PAYMENTS' | 'MESSAGES' | 'ALERTS' | 'AGILE' | 'PLANNING' | 'DOCS' | 'ADMIN';
 export const STAFF_ROLES = ['ADMIN', 'MANAGER', 'SALES', 'PRODUCTION_MANAGER', 'OPERATOR', 'WAREHOUSE', 'QUALITY', 'MAINTENANCE'] as const;
 const ALL = [...STAFF_ROLES] as string[];
 
@@ -19,6 +19,7 @@ export const MODULES: Record<Mod, { label: string; icon: string; roles: string[]
   ALERTS: { label: 'Alertes', icon: 'notifications-outline', roles: ALL },
   AGILE: { label: 'Agile', icon: 'albums-outline', roles: ALL },
   PLANNING: { label: 'Planning', icon: 'calendar-outline', roles: ALL },
+  ADMIN: { label: 'Administration', icon: 'shield-outline', roles: ['ADMIN'] },
   DOCS: { label: 'Documents', icon: 'document-text-outline', roles: ['ADMIN', 'MANAGER', 'SALES', 'PRODUCTION_MANAGER', 'OPERATOR', 'WAREHOUSE', 'QUALITY', 'MAINTENANCE'] },
 };
 /** Display priority, per primary role: the first 4 modules become bottom tabs, the rest go under "Plus". */
@@ -32,7 +33,7 @@ const PRIORITY: Record<string, Mod[]> = {
   QUALITY: ['QUALITY', 'WORKSHOP', 'MESSAGES', 'ALERTS'],
   MAINTENANCE: ['MAINT', 'WORKSHOP', 'MESSAGES', 'ALERTS'],
 };
-const ORDER: Mod[] = ['HOME', 'ORDERS', 'WORKSHOP', 'QUALITY', 'STOCK', 'MAINT', 'PAYMENTS', 'MESSAGES', 'ALERTS', 'AGILE', 'PLANNING', 'DOCS'];
+const ORDER: Mod[] = ['HOME', 'ORDERS', 'WORKSHOP', 'QUALITY', 'STOCK', 'MAINT', 'PAYMENTS', 'MESSAGES', 'ALERTS', 'AGILE', 'PLANNING', 'DOCS', 'ADMIN'];
 
 export const can = (roles: string[], m: Mod) => MODULES[m].roles.some(r => roles.includes(r));
 /** All modules a role set may open. */
