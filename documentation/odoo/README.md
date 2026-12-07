@@ -65,11 +65,19 @@ Service Spring Boot 3.3 / Java 21 (port 8094), même structure que les autres se
 |---|---|
 | `OdooProperties` | Réglages `ODOO_*`, contrôle au démarrage, mot de passe jamais affiché |
 | `OdooClient` | API externe officielle d'Odoo en JSON-RPC : `authenticate`, `executeKw` ; uid mémorisé ; toute erreur → `OdooException` |
+| `PrintFlowReader` | **Lecture seule** de PrintFlow (uniquement des GET) : commandes `DELIVERED` (toutes les pages), détail d'une commande (lignes), client (nom, ICE) |
+| `KeycloakTokenSource` | Jeton Keycloak mis en cache ; mode `bot-user` (compte `odoo-bot`) ou `service-account` (`PRINTFLOW_AUTH_MODE`, cf. CADRAGE §7 Q3) |
 
 ```sh
-cd backend/odoo-connector && ./mvnw package      # 8 tests (dont 5 sur un faux serveur Odoo)
+cd backend/odoo-connector && ./mvnw package      # 16 tests (faux Odoo, faux PrintFlow, faux Keycloak)
 ```
 
 Vérifié aussi contre le vrai Odoo local : authentification, lecture des taxes, **création de taxe refusée** (moindre privilège),
-mauvais mot de passe et Odoo injoignable → messages clairs.
+mauvais mot de passe et Odoo injoignable → messages clairs. Et contre le vrai PrintFlow : en `bot-user`, lecture de la commande
+livrée, de ses lignes et du client (ICE) ; en `service-account`, refus 403 expliqué (renvoie vers CADRAGE §7 Q3).
+
+Compte technique PrintFlow (mode `bot-user`), à créer une fois, Keycloak démarré :
+```sh
+python3 infrastructure/odoo/provision_printflow_bot.py     # idempotent
+```
 Non ajouté à `scripts/build-all.sh` (fichier commun) tant que l'équipe n'a pas validé le cadrage.

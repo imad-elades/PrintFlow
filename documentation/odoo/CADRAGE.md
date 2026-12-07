@@ -57,10 +57,22 @@ Brancher un **ERP financier (Odoo 17 Community)** à PrintFlow pour gérer ce qu
 
 1. **Prix HT ou TTC ?** PrintFlow ne stocke aucune TVA (`unitPrice`, `totalAmount`). Proposition : prix = **HT**, Odoo ajoute 20 %.
 2. **Facturer à `DELIVERED` ou à `SHIPPED` ?** Proposition : `DELIVERED`.
-3. **Accès en lecture aux clients** : `GET /api/customers/{id}` n'autorise pas `ROLE_SERVICE`. Deux options :
-   - (a) un compte technique dédié `odoo-bot` (rôle `ROLE_SALES`), comme `twin-site` → aucune ligne de code modifiée ;
-   - (b) ajouter `ROLE_SERVICE` en lecture dans `CustomerController` (1 ligne, faite par Imad). Plus propre (moindre privilège).
-   Proposition : (a) pour démarrer, (b) quand Imad le valide.
+3. **Droits de lecture du connecteur.** Mesuré le 2026-12-07 avec le compte de service (`ROLE_SERVICE`) :
+
+   | API | Besoin | ROLE_SERVICE |
+   |---|---|---|
+   | `GET /api/orders?status=DELIVERED` | liste à facturer | ✅ 200 |
+   | `GET /api/orders/{id}` | lignes de la facture | ❌ 403 |
+   | `GET /api/customers/{id}` | nom, ICE du client | ❌ 403 |
+   | `GET /api/product-variants`, `/api/products` | (plus tard : produits Odoo) | ❌ 403 |
+   | `GET /api/stock-alerts` | flux F3 | ✅ 200 |
+
+   Le connecteur gère **les deux options par simple réglage** (`PRINTFLOW_AUTH_MODE`), sans réécriture :
+   - (a) `bot-user` : compte technique dédié `odoo-bot` (rôle `ROLE_SALES`), comme `twin-site` → **aucune ligne de code
+     PrintFlow modifiée**. Créé par `infrastructure/odoo/provision_printflow_bot.py`. **Utilisé aujourd'hui** (vérifié).
+   - (b) `service-account` : ajouter `ROLE_SERVICE` à la lecture de `OrderController.get` et `CustomerController.get`
+     (2 lignes, par les auteurs des services). Plus propre : moindre privilège et pas de mot de passe utilisateur.
+   Proposition : (a) maintenant, (b) quand Imad le valide → passer `PRINTFLOW_AUTH_MODE=service-account`.
 4. **Fournisseurs** : définis dans Odoo (maître) — d'accord ?
 
 ## 8. Coordination

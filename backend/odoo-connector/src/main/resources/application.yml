@@ -22,3 +22,13 @@ printflow:
     customer: ${CUSTOMER_SERVICE_URL:http://localhost:8081}
     catalog: ${CATALOG_SERVICE_URL:http://localhost:8082}
     inventory: ${INVENTORY_SERVICE_URL:http://localhost:8085}
+  # How the connector logs into PrintFlow (CADRAGE §7 Q3):
+  #   bot-user        -> dedicated technical user ODOO_BOT_USER (ROLE_SALES, like twin-site), via client printflow-cli
+  #   service-account -> printflow-services / ROLE_SERVICE, once it may read order details and customers
+  auth:
+    mode: ${PRINTFLOW_AUTH_MODE:bot-user}
+    token-uri: ${KEYCLOAK_TOKEN_URI:http://localhost:9080/realms/PRINTFLOW/protocol/openid-connect/token}
+    client-id: ${PRINTFLOW_AUTH_CLIENT_ID:}
+    client-secret: ${SERVICE_CLIENT_SECRET:}
+    username: ${ODOO_BOT_USER:odoo-bot}
+    password: ${ODOO_BOT_PASSWORD:}
