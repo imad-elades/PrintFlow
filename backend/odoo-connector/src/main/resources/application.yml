@@ -1,0 +1,24 @@
+server:
+  port: ${SERVER_PORT:8094}
+spring:
+  application:
+    name: odoo-connector
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+# Odoo side (financial ERP). Disabled by default: with ODOO_ENABLED=false nothing is synchronised (CADRAGE P4).
+odoo:
+  enabled: ${ODOO_ENABLED:false}
+  url: ${ODOO_URL:http://localhost:8069}
+  db: ${ODOO_DB_NAME:printflow}
+  login: ${ODOO_CONNECTOR_LOGIN:printflow-connector}
+  password: ${ODOO_CONNECTOR_PASSWORD:}
+# PrintFlow side: read-only (GET) on the existing APIs (CADRAGE P3).
+printflow:
+  services:
+    order: ${ORDER_SERVICE_URL:http://localhost:8083}
+    customer: ${CUSTOMER_SERVICE_URL:http://localhost:8081}
+    catalog: ${CATALOG_SERVICE_URL:http://localhost:8082}
+    inventory: ${INVENTORY_SERVICE_URL:http://localhost:8085}

@@ -55,3 +55,21 @@ Arrêter : `docker compose -f docker-compose.odoo.yml stop` (PrintFlow continue)
 
 - Relancer `odoo -i <module>` sur un module **déjà installé** recharge ses données ; avec Odoo démarré → verrou sur une tâche planifiée et échec. `init.sh` n'installe donc que les modules **manquants** et ne crée la base que si elle est absente.
 - Un `odoo shell` est un processus séparé : un serveur Odoo démarré gardait en cache les anciens droits. `02_finalize.py` envoie le signal d'invalidation de cache d'Odoo (`registry.signal_changes()`).
+
+## Connecteur `backend/odoo-connector` (étape 3, en cours)
+
+Service Spring Boot 3.3 / Java 21 (port 8094), même structure que les autres services. **Désactivé par défaut**
+(`ODOO_ENABLED=false` → log « nothing will be synchronised ») ; activé sans configuration complète → refuse de démarrer.
+
+| Classe | Rôle |
+|---|---|
+| `OdooProperties` | Réglages `ODOO_*`, contrôle au démarrage, mot de passe jamais affiché |
+| `OdooClient` | API externe officielle d'Odoo en JSON-RPC : `authenticate`, `executeKw` ; uid mémorisé ; toute erreur → `OdooException` |
+
+```sh
+cd backend/odoo-connector && ./mvnw package      # 8 tests (dont 5 sur un faux serveur Odoo)
+```
+
+Vérifié aussi contre le vrai Odoo local : authentification, lecture des taxes, **création de taxe refusée** (moindre privilège),
+mauvais mot de passe et Odoo injoignable → messages clairs.
+Non ajouté à `scripts/build-all.sh` (fichier commun) tant que l'équipe n'a pas validé le cadrage.
