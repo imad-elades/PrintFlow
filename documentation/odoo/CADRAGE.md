@@ -1,0 +1,77 @@
+# PrintFlow × Odoo — Fiche de cadrage
+
+> v0.1 — 2026-12-07 — Haytame (responsable intégration Odoo) · Branche `feature/odoo-connector` · **À valider par l'équipe avant tout code.**
+
+## 1. Objectif
+
+Brancher un **ERP financier (Odoo 17 Community)** à PrintFlow pour gérer ce que PrintFlow ne gère pas :
+**facture légale, comptabilité, achats fournisseurs** — sans dupliquer aucune fonctionnalité existante.
+
+## 2. Principes (garanties pour l'équipe)
+
+| # | Principe | Concrètement |
+|---|---|---|
+| P1 | **ISA-95** | PrintFlow = MES (niveau 3, atelier). Odoo = ERP financier (niveau 4, argent). |
+| P2 | **Zéro modification de l'existant** | Ajout uniquement : `backend/odoo-connector/`, `docker-compose.odoo.yml`, `documentation/odoo/`. Aucun service, ni `docker-compose.yml`, ni `init-databases.sh` modifié. |
+| P3 | **Lecture seule sur PrintFlow** | Le connecteur ne fait que des `GET` sur les API existantes (même modèle que `SourceWatcher` de notification-service). |
+| P4 | **Désactivé par défaut** | `ODOO_ENABLED=false`. Sans le 2ᵉ fichier compose, Odoo n'existe pas. |
+| P5 | **Un seul point de contact** | Seul `odoo-connector` parle à Odoo (couche anti-corruption). |
+| P6 | **Non-régression prouvée** | `business_rules_test.py`, `payment_test.py`, `e2e_scenario.py` lancés avant/après ; résultats dans la PR. |
+
+## 3. Qui possède quelle donnée (une seule source de vérité)
+
+| Donnée | Maître | Copie chez l'autre |
+|---|---|---|
+| Client (code, nom, e-mail, ICE) | **PrintFlow** customer-service | Odoo `res.partner` (réf = `customerCode`) |
+| Produit / variante (SKU, prix) | **PrintFlow** catalog-service | Odoo `product.product` (réf interne = SKU) |
+| Commande, OF, qualité, IoT, stock atelier | **PrintFlow** | — (Odoo n'en a pas besoin) |
+| Facture, avoir, écritures, TVA | **Odoo** | Connecteur : n° + statut de paiement (affichage) |
+| Fournisseurs, demandes d'achat | **Odoo** | — |
+
+## 4. Modules Odoo
+
+- ✅ **Autorisés** : Facturation/Comptabilité (`account`), localisation Maroc (`l10n_ma`), Achats (`purchase`), Contacts.
+- ⛔ **Interdits** (déjà couverts par PrintFlow) : Fabrication `mrp`, Inventaire `stock`, Ventes `sale`, Qualité, Maintenance, IoT.
+- ℹ️ **Discuss** (messagerie Odoo) est présent car `mail` est une dépendance obligatoire de la comptabilité. Ce n'est pas un doublon
+  choisi : l'équipe communique dans PrintFlow (`communication-service`) ; dans Odoo on n'utilise que les notes sur les documents
+  (fil sous chaque facture), pour la traçabilité comptable.
+- Interface et documents en **français**, fuseau **Africa/Casablanca** (réglés par l'init).
+
+## 5. Flux de la v1
+
+| Flux | Déclencheur (lu dans PrintFlow) | Effet dans Odoo | Clé anti-doublon |
+|---|---|---|---|
+| **F1** | Commande `DELIVERED` (`GET /api/orders?status=DELIVERED`) | Client + produits créés/mis à jour, **facture client** (TVA 20 %, MAD) | `orderNumber` |
+| **F2** | Facture payée dans Odoo | Statut « payée » visible dans `/status` du connecteur (rien n'est écrit dans PrintFlow) | id facture Odoo |
+| **F3** | Alerte stock (`GET /api/stock-alerts`) | **Demande de prix fournisseur** (brouillon) | SKU + date |
+
+## 6. Technique
+
+- `odoo-connector` : Spring Boot 3 / Java 21 (comme les autres), port **8094**, synchro périodique (60 s).
+- Appels Odoo : API officielle **JSON-RPC** + utilisateur technique + clé API (jamais d'écriture directe dans la base Odoo).
+- Sa propre base (table de correspondance des id, journal d'audit, échecs à rejouer) dans un Postgres **dédié** du fichier `docker-compose.odoo.yml`.
+- Fiabilité : idempotence, reprises avec délai croissant, file des échecs, endpoints `/health` et `/status`.
+- `docker-compose.odoo.yml` : `odoo-db` (postgres 16.4) + `odoo` (17.0, port 8069) + `odoo-connector`.
+
+## 7. Questions pour l'équipe (à trancher avant de coder)
+
+1. **Prix HT ou TTC ?** PrintFlow ne stocke aucune TVA (`unitPrice`, `totalAmount`). Proposition : prix = **HT**, Odoo ajoute 20 %.
+2. **Facturer à `DELIVERED` ou à `SHIPPED` ?** Proposition : `DELIVERED`.
+3. **Accès en lecture aux clients** : `GET /api/customers/{id}` n'autorise pas `ROLE_SERVICE`. Deux options :
+   - (a) un compte technique dédié `odoo-bot` (rôle `ROLE_SALES`), comme `twin-site` → aucune ligne de code modifiée ;
+   - (b) ajouter `ROLE_SERVICE` en lecture dans `CustomerController` (1 ligne, faite par Imad). Plus propre (moindre privilège).
+   Proposition : (a) pour démarrer, (b) quand Imad le valide.
+4. **Fournisseurs** : définis dans Odoo (maître) — d'accord ?
+
+## 8. Coordination
+
+- Branche Power BI : les indicateurs **production** viennent de PrintFlow, les indicateurs **financiers** (CA facturé, impayés) d'Odoo → pas de double calcul.
+- Aucun fichier commun touché : les variables `ODOO_*` sont dans `infrastructure/odoo/odoo.env.example` (à copier dans `.env`), pas dans `.env.example`.
+- Tout passe par une **pull request relue par Imad**.
+
+## 9. Idées pour plus tard (hors v1)
+
+- **Module Odoo installable « PrintFlow Connector »** : une interface pour les entreprises qui utilisent déjà Odoo (écran Paramètres + tableau de bord des synchros).
+- Écrans « PrintFlow » dans Odoo pour le comptable.
+- Facture électronique DGI (Maroc).
+- Écriture en retour dans PrintFlow (statut « payée » sur la commande), après accord de l'équipe.
