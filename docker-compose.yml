@@ -115,7 +115,7 @@ services:
 
   mosquitto:
     image: eclipse-mosquitto:2.0.20
-    ports: ["1883:1883"]
+    ports: ["${MQTT_BIND_ADDR:-127.0.0.1}:1883:1883"]
     volumes:
       - ./infrastructure/mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
       - mosquitto-data:/mosquitto/data
@@ -130,7 +130,7 @@ services:
   rabbitmq:
     profiles: ["phase2"]
     image: rabbitmq:3.13.7-management
-    ports: ["5672:5672", "15672:15672"]
+    ports: ["127.0.0.1:5672:5672", "127.0.0.1:15672:15672"]
 
   gateway:
     <<: *service
@@ -156,7 +156,7 @@ services:
     <<: *service
     profiles: ["apps"]
     build: ./backend/customer-service
-    ports: ["8081:8081"]
+    ports: ["${BIND_ADDR:-127.0.0.1}:8081:8081"]
     environment:
       <<: *service-env
       CUSTOMER_DB_URL: jdbc:postgresql://postgres:5432/printflow_customer
@@ -168,7 +168,7 @@ services:
     <<: *service
     profiles: ["apps"]
     build: ./backend/catalog-service
-    ports: ["8082:8082"]
+    ports: ["${BIND_ADDR:-127.0.0.1}:8082:8082"]
     environment:
       <<: *service-env
       CATALOG_DB_URL: jdbc:postgresql://postgres:5432/printflow_catalog
@@ -179,7 +179,7 @@ services:
     <<: *service
     profiles: ["apps"]
     build: ./backend/order-service
-    ports: ["8083:8083"]
+    ports: ["${BIND_ADDR:-127.0.0.1}:8083:8083"]
     environment:
       <<: *service-env
       ORDER_DB_URL: jdbc:postgresql://postgres:5432/printflow_order
@@ -193,7 +193,7 @@ services:
     <<: *service
     profiles: ["apps"]
     build: ./backend/production-service
-    ports: ["8084:8084"]
+    ports: ["${BIND_ADDR:-127.0.0.1}:8084:8084"]
     environment:
       <<: *service-env
       PRODUCTION_DB_URL: jdbc:postgresql://postgres:5432/printflow_production
@@ -206,7 +206,7 @@ services:
     <<: *service
     profiles: ["apps"]
     build: ./backend/inventory-service
-    ports: ["8085:8085"]
+    ports: ["${BIND_ADDR:-127.0.0.1}:8085:8085"]
     environment:
       <<: *service-env
       INVENTORY_DB_URL: jdbc:postgresql://postgres:5432/printflow_inventory
@@ -217,7 +217,7 @@ services:
     <<: *service
     profiles: ["apps"]
     build: ./backend/iot-quality-service
-    ports: ["8086:8086"]
+    ports: ["${BIND_ADDR:-127.0.0.1}:8086:8086"]
     environment:
       <<: *service-env
       IOTQUALITY_DB_URL: jdbc:postgresql://postgres:5432/printflow_iotquality
@@ -230,7 +230,7 @@ services:
     <<: *service
     profiles: ["apps"]
     build: ./backend/assistant-service
-    ports: ["8088:8088"]
+    ports: ["${BIND_ADDR:-127.0.0.1}:8088:8088"]
     extra_hosts: ["host.docker.internal:host-gateway"]   # lets a local Ollama / LM Studio on the host be reached on Linux too
     environment:
       <<: *service-env
@@ -249,7 +249,7 @@ services:
     <<: *service
     profiles: ["apps"]
     build: ./backend/notification-service
-    ports: ["8091:8091"]
+    ports: ["${BIND_ADDR:-127.0.0.1}:8091:8091"]
     environment:
       <<: *service-env
       NOTIFICATION_DB_URL: jdbc:postgresql://postgres:5432/printflow_notification
@@ -264,7 +264,7 @@ services:
     <<: *service
     profiles: ["apps"]
     build: ./backend/communication-service
-    ports: ["8092:8092"]
+    ports: ["${BIND_ADDR:-127.0.0.1}:8092:8092"]
     environment:
       <<: *service-env
       COMMUNICATION_DB_URL: jdbc:postgresql://postgres:5432/printflow_communication
@@ -278,7 +278,7 @@ services:
     <<: *service
     profiles: ["apps"]
     build: ./backend/document-service
-    ports: ["8093:8093"]
+    ports: ["${BIND_ADDR:-127.0.0.1}:8093:8093"]
     environment:
       <<: *service-env
       ORDER_SERVICE_URL: http://order-service:8083
@@ -291,7 +291,7 @@ services:
     <<: *service
     profiles: ["apps"]
     build: ./backend/digital-twin-service
-    ports: ["8089:8089"]
+    ports: ["${BIND_ADDR:-127.0.0.1}:8089:8089"]
     environment:
       <<: *service-env
       IOT_SERVICE_URL: http://iot-quality-service:8086
@@ -301,7 +301,7 @@ services:
     <<: *service
     profiles: ["apps"]
     build: ./backend/payment-service
-    ports: ["8090:8090"]
+    ports: ["${BIND_ADDR:-127.0.0.1}:8090:8090"]
     environment:
       <<: *service-env
       PAYMENT_DB_URL: jdbc:postgresql://postgres:5432/printflow_payment
