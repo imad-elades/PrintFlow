@@ -3,7 +3,7 @@ import { RefreshControl, ScrollView, View } from 'react-native';
 import { Screen, H1, Sub, Card, P, Button, Field, ErrorBox, Loading, Empty, Badge, Kpi, Grid, Bars, Segmented } from '../ui';
 import { get, post, page, errorText } from '../api';
 import { useAuth } from '../auth';
-import { ORDER_LABEL, MACHINE_LABEL, TASK_LABEL, money, hasAny } from '../domain';
+import { availableOpQty, ORDER_LABEL, MACHINE_LABEL, TASK_LABEL, money, hasAny } from '../domain';
 import { useTheme } from '../theme';
 import { downloadAndShare } from '../files';
 
@@ -84,14 +84,17 @@ function useList(url: string, query?: any) {
 function Tasks() {
   const { rows, err, ref, load, setErr } = useList('/api/production-operations/mine'); const t = useTheme(); const [done, setDone] = useState<Record<string, string>>({}); const [inc, setInc] = useState<Record<string, string>>({});
   const run = async (f: () => Promise<any>) => { try { await f(); await load(); setErr(''); } catch (e) { setErr(errorText(e)); } };
-  return <Body onRefresh={load} refreshing={ref}><ErrorBox text={err} />{rows === null && !err ? <Loading /> : rows?.length === 0 ? <Empty text="Aucune tâche affectée." /> : rows?.map(x => <Card key={x.id}>
+  return <Body onRefresh={load} refreshing={ref}><ErrorBox text={err} />{rows === null && !err ? <Loading /> : rows?.length === 0 ? <Empty text="Aucune tâche affectée." /> : rows?.map(x => {
+    const avail = availableOpQty(x);
+    return <Card key={x.id}>
     <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}><P bold>{x.sequence}. {x.name}</P><Badge label={TASK_LABEL[x.status] ?? x.status} tone={x.status === 'IN_PROGRESS' ? 'accent' : 'neutral'} /></View>
-    <P small color={t.text2}>{x.completedQuantity}/{x.plannedQuantity} pièces</P>
+    <P small color={t.text2}>{x.completedQuantity}/{x.plannedQuantity} pièces{avail < Number(x.plannedQuantity) ? ` · dispo ${avail}` : ''}</P>
     <Button label="Démarrer" kind="ghost" onPress={() => run(() => post(`/api/production-operations/${x.id}/start`, undefined as any))} />
-    <Field label="Quantité terminée" value={done[x.id] ?? ''} onChangeText={v => setDone({ ...done, [x.id]: v })} keyboardType="number-pad" placeholder={String(x.plannedQuantity)} />
-    <Button label="Terminer" onPress={() => { const n = Number(done[x.id] || x.plannedQuantity); run(() => post(`/api/production-operations/${x.id}/complete`, { completedQuantity: n, goodQuantity: n, rejectedQuantity: 0 })); }} />
+    <Field label="Quantité terminée" value={done[x.id] ?? ''} onChangeText={v => setDone({ ...done, [x.id]: v })} keyboardType="number-pad" placeholder={String(avail)} />
+    <Button label="Terminer" onPress={() => { const n = Number(done[x.id] || avail); run(() => post(`/api/production-operations/${x.id}/complete`, { completedQuantity: n, goodQuantity: n, rejectedQuantity: 0 })); }} />
     <View style={{ height: 8 }} /><Field label="Signaler un incident" value={inc[x.id] ?? ''} onChangeText={v => setInc({ ...inc, [x.id]: v })} placeholder="Décrivez le problème" />
-    <Button label="Signaler" kind="danger" disabled={!inc[x.id]} onPress={() => run(() => post('/api/incidents', { operationId: x.id, productionOrderId: x.productionOrderId, severity: 'MEDIUM', description: inc[x.id] }))} /></Card>)}</Body>;
+    <Button label="Signaler" kind="danger" disabled={!inc[x.id]} onPress={() => run(() => post('/api/incidents', { operationId: x.id, productionOrderId: x.productionOrderId, severity: 'MEDIUM', description: inc[x.id] }))} /></Card>;
+  })}</Body>;
 }
 function Machines() {
   // Live view: polls the digital-twin state every 4 s (machines + latest sensors + KPIs), same API as the web Atelier live.

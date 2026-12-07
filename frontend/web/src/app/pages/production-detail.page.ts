@@ -57,10 +57,22 @@ export class ProductionDetailPage implements OnInit {
   act(a: string) { this.api.post(`/api/production-orders/${this.id()}/${a}`).subscribe(this.done); }
   op(o: any, a: string) { this.api.post(`/api/production-operations/${o.id}/${a}`).subscribe(this.done); }
   assign(o: any) { this.api.put(`/api/production-operations/${o.id}/assignment`, { assignedTo: this.assignee[o.id] || null }).subscribe(this.done); }
+  avail(o: any): number {
+    if (o?.availableQuantity != null) return Number(o.availableQuantity);
+    const ops = [...(this.d()?.operations ?? [])].sort((a: any, b: any) => a.sequence - b.sequence);
+    const prev = ops.filter((x: any) => x.sequence < o.sequence).pop();
+    return Number(prev?.goodQuantity ?? o.plannedQuantity);
+  }
   complete(o: any) {
-    const n = Number(prompt('Quantité terminée ?', String(o.plannedQuantity)));
-    if (!n) return;
-    const rej = Number(prompt('Dont rebuts ?', '0') ?? 0);
+    const a = this.avail(o);
+    const raw = prompt(`Quantité terminée (max disponible : ${a}) ?`, String(a));
+    if (raw === null) return;
+    const n = Number(raw);
+    if (!Number.isFinite(n) || n <= 0) { this.error.set('Quantité terminée invalide (> 0).'); return; }
+    const rawRej = prompt('Dont rebuts ?', '0');
+    if (rawRej === null) return;
+    const rej = Number(rawRej);
+    if (!Number.isFinite(rej) || rej < 0 || rej > n) { this.error.set('Rebuts invalides (entre 0 et la quantité terminée).'); return; }
     this.api.post(`/api/production-operations/${o.id}/complete`, { completedQuantity: n, goodQuantity: n - rej, rejectedQuantity: rej }).subscribe(this.done);
   }
 }

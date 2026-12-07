@@ -47,3 +47,9 @@ export function inspectionPayload(of: { id: string; orderId?: string } | null, i
   if (defects) body.defects = [{ defectType: 'PRINT_MISALIGNMENT', quantity: defects, description: 'Saisi sur mobile' }];
   return body;
 }
+
+/** Default pieces available to complete an operation (RG11: previous operation goodQuantity, else plannedQuantity). */
+export function availableOpQty(op: { availableQuantity?: number | null; plannedQuantity?: number | null } | null | undefined): number {
+  const v = op?.availableQuantity ?? op?.plannedQuantity ?? 0;
+  return Number.isFinite(Number(v)) ? Number(v) : 0;
+}
