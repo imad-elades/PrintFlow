@@ -79,6 +79,19 @@ class IotQualityTest {
         assertThat(json.readTree(ev).get("page").get("totalElements").asInt()).isEqualTo(1);
     }
 
+    @Test void overheatThresholdDependsOnMachineType() throws Exception {
+        String id = call("/api/machines", "MAINTENANCE", Map.of("code", "M-DRY-T", "name", "Dryer T", "type", "DRYER"), 201).get("id").asText();
+        String topic = "printflow/machines/M-DRY-T/telemetry";
+        // a dryer at its nominal 160 C is normal: no OVERHEAT event
+        assertThat(ingest.ingest(topic, "{\"timestamp\":\"2026-11-30T09:00:00Z\",\"status\":\"RUNNING\",\"temperature\":160.0,\"counter\":1}")).isTrue();
+        String ev = mvc.perform(get("/api/machine-events").param("machineId", id).param("type", "OVERHEAT").with(as("MAINTENANCE"))).andReturn().getResponse().getContentAsString();
+        assertThat(json.readTree(ev).get("page").get("totalElements").asInt()).isEqualTo(0);
+        // above nominal x 1.25 = 200 C it is a real overheat
+        assertThat(ingest.ingest(topic, "{\"timestamp\":\"2026-11-30T09:00:10Z\",\"status\":\"RUNNING\",\"temperature\":215.0,\"counter\":2}")).isTrue();
+        ev = mvc.perform(get("/api/machine-events").param("machineId", id).param("type", "OVERHEAT").with(as("MAINTENANCE"))).andReturn().getResponse().getContentAsString();
+        assertThat(json.readTree(ev).get("page").get("totalElements").asInt()).isEqualTo(1);
+    }
+
     @Test void badOrUnknownTelemetryIsDropped_RG10() {
         assertThat(ingest.ingest("printflow/machines/NOPE/telemetry", "{\"status\":\"RUNNING\"}")).isFalse();
         assertThat(ingest.ingest("printflow/machines/NOPE/telemetry", "not json")).isFalse();

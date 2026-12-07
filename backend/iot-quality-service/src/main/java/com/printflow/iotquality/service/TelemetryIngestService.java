@@ -29,6 +29,17 @@ public class TelemetryIngestService {
     @org.springframework.beans.factory.annotation.Value("${printflow.iot.max-temperature:85}")
     private double maxTemperature;
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private org.springframework.core.env.Environment env;
+
+    /** Safe maximum temperature by machine type (same model as the digital twin: nominal x 1.25). Override with printflow.iot.max-temperature.<TYPE> (e.g. printflow.iot.max-temperature.DRYER=210). Unknown types use printflow.iot.max-temperature. */
+    double maxTemperatureFor(String type) {
+        String t = type == null ? "" : type.toUpperCase();
+        Double nominal = switch (t) { case "DTF" -> 55.0; case "DRYER" -> 160.0; case "PRESS" -> 170.0; default -> null; };
+        double dflt = nominal == null ? maxTemperature : nominal * 1.25;
+        return env == null ? dflt : env.getProperty("printflow.iot.max-temperature." + t, Double.class, dflt);
+    }
+
     private final ObjectMapper mapper;
     private final MachineRepository machines;
     private final TelemetryRepository telemetry;
@@ -76,10 +87,10 @@ public class TelemetryIngestService {
         boolean wasOffline = events.findFirstByMachineIdAndTypeOrderByOccurredAtDesc(m.getId(), EventType.OFFLINE)
             .map(o -> m.getLastSeenAt() == null || !o.getOccurredAt().isBefore(m.getLastSeenAt())).orElse(false);
         if (wasOffline) event(m, at, EventType.BACK_ONLINE, EventSeverity.INFO, "Machine " + code + " is back online");
-        if (p.temperature() != null && p.temperature() > maxTemperature) {
+        if (p.temperature() != null && p.temperature() > maxTemperatureFor(m.getType())) {
             boolean recent = events.findFirstByMachineIdAndTypeOrderByOccurredAtDesc(m.getId(), EventType.OVERHEAT)
                 .map(o -> o.getOccurredAt().isAfter(Instant.now().minusSeconds(300))).orElse(false);
-            if (!recent) event(m, at, EventType.OVERHEAT, EventSeverity.CRITICAL, "Temperature " + p.temperature() + " above threshold " + maxTemperature);
+            if (!recent) event(m, at, EventType.OVERHEAT, EventSeverity.CRITICAL, "Temperature " + p.temperature() + " above threshold " + maxTemperatureFor(m.getType()));
         }
         m.setLastSeenAt(at);
         machines.save(m);
