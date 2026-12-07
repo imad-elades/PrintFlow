@@ -17,3 +17,5 @@ keystore.properties
 mobile/.env*
 !mobile/.env.example
 mobile/android/
+walkthrough.md
+*.pbix

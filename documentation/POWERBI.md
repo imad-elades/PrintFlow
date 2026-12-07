@@ -46,3 +46,10 @@ Pages proposées :
 ## Limites connues
 - Les rapports `.pbix` ne peuvent pas être générés ici (Power BI Desktop est Windows seulement) : le modèle ci-dessus est à construire une fois, puis à publier.
 - L'intégration réelle n'a pas été testée contre Microsoft, seulement contre `fake_powerbi.py`.
+
+## Utilisation locale avec Power BI Desktop sans compte Azure (modèle `.pbit`)
+Si vous ne disposez pas d'un compte Microsoft Azure / Power BI Pro pour l'intégration web, vous pouvez utiliser **Power BI Desktop** (gratuit sur Windows) en local et partager uniquement un modèle **`.pbit`** sur GitHub (sans aucune donnée ni mot de passe) :
+
+1. **Connexion PostgreSQL (mode Import)** : connectez Power BI Desktop à `localhost:5433` (`POSTGRES_HOST_PORT`) avec le compte `printflow_admin` (`POSTGRES_ADMIN_PASSWORD` du `.env`) sur les bases `printflow_order`, `printflow_payment`, `printflow_production`, `printflow_inventory`, `printflow_iotquality` et `printflow_customer` (désactivez *Encrypt connections* dans les paramètres de source si nécessaire).
+2. **Exporter sans données** : dans Power BI Desktop, faites **Fichier → Exporter → Modèle Power BI (`.pbit`)** (ex. `tools/powerbi/PrintFlow-Dashboard.pbit`). Les fichiers `*.pbix` locaux sont ignorés par `.gitignore` afin de ne jamais pousser de données sur GitHub.
+3. **Pour les autres membres (clone & exécution)** : après `git clone` et `docker compose up -d`, il suffit d'ouvrir le fichier `.pbit` dans Power BI Desktop, de saisir `printflow_admin` + le mot de passe du `.env` local, puis d'enregistrer localement en `.pbix` (`Ctrl+S`) et d'utiliser **Actualiser**.
