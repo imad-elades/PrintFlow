@@ -24,6 +24,12 @@ odoo:
   invoicing:
     prices-include-tax: ${ODOO_PRICES_INCLUDE_TAX:false}
     auto-post: ${ODOO_AUTO_POST:false}
+  # Flow F3: PrintFlow stock alerts -> draft requests for quotation in Odoo (vendor = Odoo's, CADRAGE §7 Q4).
+  # Stock is read with the PrintFlow service account (SERVICE_CLIENT_SECRET). Proposed quantity brings the
+  # available stock back to target-factor x threshold; the buyer adjusts the draft before sending it.
+  purchasing:
+    enabled: ${ODOO_PURCHASE_ENABLED:true}
+    target-factor: ${ODOO_PURCHASE_TARGET_FACTOR:2}
   # Runs only when ODOO_ENABLED=true; fixed delay between the end of a run and the start of the next one.
   sync:
     initial-delay-ms: ${ODOO_SYNC_INITIAL_DELAY_MS:15000}

@@ -6,6 +6,9 @@ import com.printflow.odooconnector.odoo.OdooProperties;
 import com.printflow.odooconnector.payment.InvoiceStatus;
 import com.printflow.odooconnector.payment.PaymentStatus;
 import com.printflow.odooconnector.printflow.PrintFlowException;
+import com.printflow.odooconnector.purchasing.PurchasingProperties;
+import com.printflow.odooconnector.purchasing.Replenishment;
+import com.printflow.odooconnector.purchasing.ReplenishmentResult;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
@@ -19,6 +22,20 @@ class SyncSchedulerTest {
 
     private static final OdooProperties ON = new OdooProperties(true, "http://odoo", "db", "user", "pw");
     private static final OdooProperties OFF = new OdooProperties(false, null, null, null, null);
+    private static final PurchasingProperties PURCHASING_ON = new PurchasingProperties(true, null);
+    private static final PurchasingProperties PURCHASING_OFF = new PurchasingProperties(false, null);
+
+    private static Replenishment purchases(Supplier<List<ReplenishmentResult>> run) {
+        return new Replenishment(null, null, PURCHASING_ON) {
+            @Override public List<ReplenishmentResult> run() { return run.get(); }
+        };
+    }
+
+    private static final Replenishment NO_ALERT = purchases(List::of);
+
+    private static SyncScheduler scheduler(OdooProperties odoo, InvoiceSync invoices) {
+        return new SyncScheduler(odoo, invoices, PURCHASING_OFF, NO_ALERT);
+    }
 
     private static InvoiceSync sync(Supplier<List<InvoiceResult>> run) {
         return new InvoiceSync(null, null, null) {
@@ -35,7 +52,7 @@ class SyncSchedulerTest {
 
     @Test
     void disabledConnectorDoesNothingAtAll() {
-        var scheduler = new SyncScheduler(OFF, sync(() -> { throw new AssertionError("must not sync when disabled"); }));
+        var scheduler = scheduler(OFF, sync(() -> { throw new AssertionError("must not sync when disabled"); }));
 
         scheduler.tick();
 
@@ -45,7 +62,7 @@ class SyncSchedulerTest {
 
     @Test
     void aRunIsCountedAndOnlyNoteworthyOrdersAreListed() {
-        var scheduler = new SyncScheduler(ON, sync(() -> List.of(
+        var scheduler = scheduler(ON, sync(() -> List.of(
                 result("PF-1", InvoiceResult.Status.CREATED, List.of()),
                 result("PF-2", InvoiceResult.Status.ALREADY_INVOICED, List.of()),
                 result("PF-3", InvoiceResult.Status.FAILED, List.of()),
@@ -65,9 +82,62 @@ class SyncSchedulerTest {
     }
 
     @Test
+    void purchasingRunsEvenWhenInvoicingFailsAndIsReported() {
+        var scheduler = new SyncScheduler(ON, sync(() -> { throw new PrintFlowException("order-service down"); }), PURCHASING_ON,
+                purchases(() -> List.of(
+                        new ReplenishmentResult("INK-WHITE-1L", ReplenishmentResult.Status.RFQ_CREATED, BigDecimal.TEN, "L", "Encres", "P00001", 21, List.of(), null),
+                        new ReplenishmentResult("INK-MAGENTA-1L", ReplenishmentResult.Status.RFQ_CREATED, BigDecimal.TEN, "L", "Encres", "P00001", 21, List.of(), null),
+                        new ReplenishmentResult("FILM-DTF-ROLL", ReplenishmentResult.Status.NO_SUPPLIER, null, null, null, null, null, List.of(), "add a vendor"))));
+
+        scheduler.tick();
+
+        assertThat(scheduler.lastReport().runError()).contains("order-service down");
+        var p = scheduler.lastPurchases();
+        assertThat(p.runError()).isNull();
+        assertThat(p.rfqCreated()).isEqualTo(1);
+        assertThat(p.linesCreated()).isEqualTo(2);
+        assertThat(p.noSupplier()).isEqualTo(1);
+        assertThat(scheduler.rfqCreatedSinceStart()).isEqualTo(1);
+    }
+
+    @Test
+    void aPurchasingFailureIsRecordedAndNeverStopsInvoicing() {
+        var scheduler = new SyncScheduler(ON, sync(List::of), PURCHASING_ON,
+                purchases(() -> { throw new PrintFlowException("PrintFlow refused GET /api/stock-alerts (HTTP 403)"); }));
+
+        scheduler.tick();
+
+        assertThat(scheduler.lastReport().runError()).isNull();
+        assertThat(scheduler.lastPurchases().runError()).contains("403");
+    }
+
+    @Test
+    void theReportedDurationCoversTheWholeRun() {
+        var scheduler = new SyncScheduler(ON, sync(List::of), PURCHASING_ON, purchases(() -> {
+            try { Thread.sleep(40); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
+            return List.of();
+        }));
+
+        scheduler.tick();
+
+        assertThat(scheduler.lastPurchases().durationMs()).isGreaterThanOrEqualTo(40);
+    }
+
+    @Test
+    void purchasingOffMeansNoPurchasingRun() {
+        var scheduler = new SyncScheduler(ON, sync(List::of), PURCHASING_OFF,
+                purchases(() -> { throw new AssertionError("must not run when ODOO_PURCHASE_ENABLED=false"); }));
+
+        scheduler.tick();
+
+        assertThat(scheduler.lastPurchases()).isNull();
+        assertThat(scheduler.purchasingActive()).isFalse();
+    }
+
+    @Test
     void aFailedRunKeepsTheLastPaymentViewWithItsDate() {
         var runs = new AtomicInteger();
-        var scheduler = new SyncScheduler(ON, sync(() -> {
+        var scheduler = scheduler(ON, sync(() -> {
             if (runs.incrementAndGet() > 1) throw new PrintFlowException("PrintFlow unreachable");
             return List.of();
         }));
@@ -82,7 +152,7 @@ class SyncSchedulerTest {
 
     @Test
     void aRunThatCannotStartIsRecordedNotThrown() {
-        var scheduler = new SyncScheduler(ON, sync(() -> { throw new PrintFlowException("PrintFlow unreachable: GET /api/orders"); }));
+        var scheduler = scheduler(ON, sync(() -> { throw new PrintFlowException("PrintFlow unreachable: GET /api/orders"); }));
 
         scheduler.tick();   // must not throw: the next run will retry
 

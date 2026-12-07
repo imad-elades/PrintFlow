@@ -27,6 +27,16 @@ public final class PrintFlowModel {
     public record Customer(UUID id, String customerCode, String type, String displayName,
                            String email, String phone, String ice) {}
 
+    /**
+     * One item of GET /api/stock-alerts (inventory-service StockView): an active material whose available quantity
+     * (on hand - reserved) is at or under its minimum threshold. Quantities are in the material's unit.
+     */
+    public record StockAlert(UUID materialId, String sku, String name, String unit, BigDecimal onHand,
+                             BigDecimal reserved, BigDecimal available, BigDecimal minThreshold) {}
+
+    /** One item of GET /api/stock-movements (inventory-service StockMovementDto); type RECEIPT = goods received. */
+    public record StockMovement(UUID materialId, String type, BigDecimal quantity, Instant createdAt) {}
+
     /** Spring Data page as serialised by the services: {content: [...], page: {number, totalPages, ...}}. */
     record Page<T>(List<T> content, PageInfo page) {}
 

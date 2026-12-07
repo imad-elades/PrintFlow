@@ -31,9 +31,18 @@ public class KeycloakTokenSource implements PrintFlowTokenSource {
     }
 
     KeycloakTokenSource(PrintFlowProperties props, RestClient.Builder builder, Clock clock) {
-        this.auth = props.auth();
+        this(props.auth(), builder, clock);
+    }
+
+    KeycloakTokenSource(PrintFlowProperties.Auth auth, RestClient.Builder builder, Clock clock) {
+        this.auth = auth;
         this.http = builder.build();
         this.clock = clock;
+    }
+
+    /** A second, independent source for the service account (see {@link PrintFlowProperties.Auth#asServiceAccount()}). */
+    public static KeycloakTokenSource serviceAccount(PrintFlowProperties props, RestClient.Builder builder) {
+        return new KeycloakTokenSource(props.auth().asServiceAccount(), builder, Clock.systemUTC());
     }
 
     @Override

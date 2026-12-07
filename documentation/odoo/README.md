@@ -77,12 +77,15 @@ Service Spring Boot 3.3 / Java 21 (port 8094), même structure que les autres se
 | `InvoiceSync` | Parcourt toutes les commandes `DELIVERED` ; demande d'abord à Odoo, **en une requête**, lesquelles sont déjà facturées (leur détail n'est même pas lu) ; une commande en échec n'arrête pas les autres (réessayée au passage suivant). Relit Odoo seulement s'il vient de créer des factures (pour F2) |
 | `InvoiceStatusReader` | **Lecture seule** d'Odoo, une requête par 200 commandes : la facture de chaque commande (n° légal, état, paiement, reste dû, échéance). Sert à F1 (sauter) **et** à F2 (afficher). Facture annulée puis refaite à la main : la facture vivante l'emporte |
 | `PaymentStatus` | **Flux F2** : traduit `state` + `payment_state` d'Odoo en `DRAFT`, `UNPAID`, `PARTIAL`, `IN_PAYMENT`, `PAID`, `REVERSED`, `CANCELLED` (valeurs brutes d'Odoo conservées à côté) |
-| `SyncScheduler` | Lance `InvoiceSync` toutes les 60 s (`ODOO_SYNC_INTERVAL_MS`), **seulement si** `ODOO_ENABLED=true` ; un passage impossible (PrintFlow ou Odoo injoignable) est noté, pas fatal |
+| `SyncScheduler` | Toutes les 60 s (`ODOO_SYNC_INTERVAL_MS`), **seulement si** `ODOO_ENABLED=true` : F1+F2 puis F3 (`ODOO_PURCHASE_ENABLED`). Chaque flux est protégé séparément : l'échec de l'un (PrintFlow ou Odoo injoignable) est noté, jamais fatal, et n'arrête pas l'autre |
 | `StatusController` | `GET /status` : activé ?, règles (HT/TTC, brouillon), dernier passage (livrées, créées, déjà facturées, échecs + raison), **résumé des paiements** (nombre par statut, reste à encaisser). `GET /invoices` : la facture de chaque commande livrée. **Aucun secret affiché** |
 | `HttpTimeouts` | Délais de connexion (5 s) et de réponse (30 s) sur tous les appels sortants : un serveur qui ne répond plus fait échouer le passage au lieu de bloquer la synchro pour toujours |
+| `InventoryReader` | **Flux F3**, lecture seule de l'inventaire : alertes de stock et dernière réception (`RECEIPT`) d'une matière, avec le **compte de service** (`ROLE_SERVICE` lit déjà le stock ; `odoo-bot` non) |
+| `OdooPurchaser` | **Flux F3** côté Odoo : matière → produit d'achat (réf = SKU, unité convertie), fournisseur = 1ᵉʳ de l'onglet Achats, demande de prix **brouillon** (jamais confirmée ni envoyée par le connecteur), situation du stock en notes |
+| `Replenishment` | **Flux F3** : une demande par fournisseur regroupant ses matières ; rien si une demande existe déjà depuis la dernière réception (même annulée) ; sans fournisseur → « à définir » ; quantité = 2 × seuil − disponible (≥ minimum fournisseur) |
 
 ```sh
-cd backend/odoo-connector && ./mvnw package      # 56 tests (faux Odoo, faux PrintFlow, faux Keycloak, serveur muet)
+cd backend/odoo-connector && ./mvnw package      # 82 tests (faux Odoo, faux PrintFlow, faux Keycloak, serveur muet)
 ```
 
 Vérifié aussi contre le vrai Odoo local : authentification, lecture des taxes, **création de taxe refusée** (moindre privilège),
@@ -129,3 +132,11 @@ Arrêter : `docker compose -f docker-compose.odoo.yml --profile connector stop o
 **Flux F2 vérifié (2026-12-07)** : le comptable (compte `admin`) valide la facture de PF-2026-36BAE7F7 et enregistre
 2 000 MAD → au passage suivant, `/invoices` affiche `INV/2026/00001`, `PARTIAL`, reste 2 104 ; `/status` :
 1 `DRAFT` + 1 `PARTIAL`, **reste à encaisser 2 104 MAD** (un brouillon n'est pas encore dû).
+
+**Flux F3 vérifié (2026-12-07)** sur les vraies alertes de la démo (encres blanche 6 L / seuil 10, magenta 4 L / seuil 8) :
+1. 1ᵉʳ passage : produits d'achat créés dans Odoo, **2 × « fournisseur à définir »**, rien d'inventé ;
+2. `python3 infrastructure/odoo/demo_suppliers.py` (l'acheteur, fournisseurs **fictifs** marqués « démo ») ;
+3. passage suivant : **P00001** brouillon pour « Encres DTF Démo SARL » : 14 L + 12 L × 180 = HT 4 680 + TVA 936 = TTC 5 616 MAD,
+   date prévue J+3 (délai fournisseur), situation du stock dans les notes ;
+4. connecteur redémarré (mémoire vide) : **2 déjà demandées**, aucune 2ᵉ demande. F1/F2 inchangés.
+

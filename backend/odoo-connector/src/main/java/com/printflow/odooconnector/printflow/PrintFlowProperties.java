@@ -23,6 +23,14 @@ public record PrintFlowProperties(Services services, Auth auth) {
 
         public boolean serviceAccount() { return SERVICE_ACCOUNT.equals(mode); }
 
+        /**
+         * The same Keycloak, as the service account printflow-services (ROLE_SERVICE). Flow F3 reads stock with it
+         * whatever the main mode: ROLE_SERVICE may already read inventory, the bot user (ROLE_SALES) may not.
+         */
+        public Auth asServiceAccount() {
+            return new Auth(SERVICE_ACCOUNT, tokenUri, serviceAccount() ? clientId : null, clientSecret, null, null);
+        }
+
         /** printflow-cli for the bot user, printflow-services for the service account, unless set explicitly. */
         public String effectiveClientId() {
             if (clientId != null && !clientId.isBlank()) return clientId;

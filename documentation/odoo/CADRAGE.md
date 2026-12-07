@@ -23,7 +23,8 @@ Brancher un **ERP financier (Odoo 17 Community)** à PrintFlow pour gérer ce qu
 | Donnée | Maître | Copie chez l'autre |
 |---|---|---|
 | Client (code, nom, e-mail, ICE) | **PrintFlow** customer-service | Odoo `res.partner` (réf = `customerCode`) |
-| Produit / variante (SKU, prix) | **PrintFlow** catalog-service | Odoo `product.product` (réf interne = SKU) |
+| Produit / variante (SKU, prix) | **PrintFlow** catalog-service | v1 : non copié (lignes de facture en texte : libellé, quantité, prix) |
+| Matière (SKU, nom, unité, seuil, stock) | **PrintFlow** inventory-service | Odoo `product.product` **achat seulement** (réf = SKU, sans stock) : nom et unité seulement |
 | Commande, OF, qualité, IoT, stock atelier | **PrintFlow** | — (Odoo n'en a pas besoin) |
 | Facture, avoir, écritures, TVA | **Odoo** | Connecteur : n° + statut de paiement (affichage) |
 | Fournisseurs, demandes d'achat | **Odoo** | — |
@@ -43,7 +44,7 @@ Brancher un **ERP financier (Odoo 17 Community)** à PrintFlow pour gérer ce qu
 |---|---|---|---|
 | **F1** | Commande `DELIVERED` (`GET /api/orders?status=DELIVERED`) | Client créé/mis à jour, **facture client** (TVA 20 %, MAD ; lignes = libellé, quantité, prix PrintFlow) | `orderNumber` (= `invoice_origin` de la facture) |
 | **F2** | Facture payée dans Odoo (lu à chaque passage, même requête que F1) | Statut de paiement visible dans le connecteur : résumé dans `/status` (nombre par statut, reste à encaisser), détail par commande dans `/invoices`. Rien n'est écrit dans PrintFlow | n° de commande (`invoice_origin`) |
-| **F3** | Alerte stock (`GET /api/stock-alerts`) | **Demande de prix fournisseur** (brouillon) | SKU + date |
+| **F3** | Alerte stock (`GET /api/stock-alerts`, compte de service) | Matière copiée en produit d'achat + **demande de prix brouillon, une par fournisseur** (fournisseur = celui d'Odoo ; quantité proposée = 2 × seuil − disponible) | une demande pour ce produit depuis la dernière réception (`RECEIPT`) dans PrintFlow, quel que soit son état |
 
 ## 6. Technique
 
@@ -70,6 +71,7 @@ Brancher un **ERP financier (Odoo 17 Community)** à PrintFlow pour gérer ce qu
    | `GET /api/customers/{id}` | nom, ICE du client | ❌ 403 |
    | `GET /api/product-variants`, `/api/products` | (plus tard : produits Odoo) | ❌ 403 |
    | `GET /api/stock-alerts` | flux F3 | ✅ 200 |
+   | `GET /api/stock-movements?type=RECEIPT` | flux F3 (dernière réception) | ✅ 200 |
 
    Le connecteur gère **les deux options par simple réglage** (`PRINTFLOW_AUTH_MODE`), sans réécriture :
    - (a) `bot-user` : compte technique dédié `odoo-bot` (rôle `ROLE_SALES`), comme `twin-site` → **aucune ligne de code
@@ -77,7 +79,11 @@ Brancher un **ERP financier (Odoo 17 Community)** à PrintFlow pour gérer ce qu
    - (b) `service-account` : ajouter `ROLE_SERVICE` à la lecture de `OrderController.get` et `CustomerController.get`
      (2 lignes, par les auteurs des services). Plus propre : moindre privilège et pas de mot de passe utilisateur.
    Proposition : (a) maintenant, (b) quand Imad le valide → passer `PRINTFLOW_AUTH_MODE=service-account`.
-4. **Fournisseurs** : définis dans Odoo (maître) — d'accord ?
+4. **Fournisseurs** : définis dans Odoo (maître) — d'accord ? *Appliqué en v1* : le fournisseur d'une matière est le premier de
+   l'onglet Achats de son produit dans Odoo. Sans fournisseur, rien n'est inventé : `/status` affiche « fournisseur à définir ».
+   F3 lit le stock avec le **compte de service** (`ROLE_SERVICE` y a déjà accès) : aucun rôle ajouté à `odoo-bot`.
+5. **Quantité proposée** (F3) : 2 × seuil − disponible, arrondi au-dessus, au moins le minimum du fournisseur — d'accord ?
+   Réglable sans code : `ODOO_PURCHASE_TARGET_FACTOR`. La demande reste un brouillon : l'acheteur ajuste avant l'envoi.
 
 ## 8. Coordination
 

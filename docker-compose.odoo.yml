@@ -86,6 +86,9 @@ services:
       ODOO_PRICES_INCLUDE_TAX: ${ODOO_PRICES_INCLUDE_TAX:-false}
       ODOO_AUTO_POST: ${ODOO_AUTO_POST:-false}
       ODOO_SYNC_INTERVAL_MS: ${ODOO_SYNC_INTERVAL_MS:-60000}
+      # Flux F3 (alertes stock -> demandes de prix brouillon) : stock lu avec le compte de service PrintFlow.
+      ODOO_PURCHASE_ENABLED: ${ODOO_PURCHASE_ENABLED:-true}
+      ODOO_PURCHASE_TARGET_FACTOR: ${ODOO_PURCHASE_TARGET_FACTOR:-2}
       # Côté PrintFlow : adresses internes du réseau Docker de la stack principale.
       ORDER_SERVICE_URL: http://order-service:8083
       CUSTOMER_SERVICE_URL: http://customer-service:8081
@@ -95,7 +98,7 @@ services:
       PRINTFLOW_AUTH_MODE: ${PRINTFLOW_AUTH_MODE:-bot-user}
       ODOO_BOT_USER: ${ODOO_BOT_USER:-odoo-bot}
       ODOO_BOT_PASSWORD: ${ODOO_BOT_PASSWORD:-}
-      SERVICE_CLIENT_SECRET: ${SERVICE_CLIENT_SECRET:-}
+      SERVICE_CLIENT_SECRET: ${SERVICE_CLIENT_SECRET:-}   # celui de .env (déjà utilisé par les services PrintFlow)
     # /status réservé au poste local.
     ports: ["127.0.0.1:8094:8094"]
     networks: [default, printflow]
