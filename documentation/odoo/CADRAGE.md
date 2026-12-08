@@ -2,7 +2,7 @@
 
 > v1.0 — 2026-12-08 — Haytame (responsable intégration Odoo) · Branche `feature/odoo-connector`
 >
-> **État : v1 livrée sur la branche** (flux F1, F2, F3 ; 83 tests ; non-régression prouvée, cf. P6). Les questions du §7 ont reçu
+> **État : v1 livrée sur la branche** (flux F1, F2, F3 ; factures conformes ; 89 tests ; non-régression prouvée, cf. P6). Les questions du §7 ont reçu
 > un **choix par défaut réversible par réglage** ; l'équipe les confirme ou les change pendant la relecture de la PR.
 > Mode d'emploi, variables, vérifications : [README.md](README.md).
 
@@ -26,7 +26,7 @@ Brancher un **ERP financier (Odoo 17 Community)** à PrintFlow pour gérer ce qu
 
 | Donnée | Maître | Copie chez l'autre |
 |---|---|---|
-| Client (code, nom, e-mail, ICE) | **PrintFlow** customer-service | Odoo `res.partner` (réf = `customerCode`) |
+| Client (code, nom, e-mail, ICE, adresse de facturation) | **PrintFlow** customer-service | Odoo `res.partner` (réf = `customerCode`) ; le délai de paiement, lui, est géré dans Odoo |
 | Produit / variante (SKU, prix) | **PrintFlow** catalog-service | v1 : non copié (lignes de facture en texte : libellé, quantité, prix) |
 | Matière (SKU, nom, unité, seuil, stock) | **PrintFlow** inventory-service | Odoo `product.product` **achat seulement** (réf = SKU, sans stock) : nom et unité seulement |
 | Commande, OF, qualité, IoT, stock atelier | **PrintFlow** | — (Odoo n'en a pas besoin) |
@@ -46,7 +46,7 @@ Brancher un **ERP financier (Odoo 17 Community)** à PrintFlow pour gérer ce qu
 
 | Flux | Déclencheur (lu dans PrintFlow) | Effet dans Odoo | Clé anti-doublon |
 |---|---|---|---|
-| **F1** | Commande `DELIVERED` (`GET /api/orders?status=DELIVERED`) | Client créé/mis à jour, **facture client** (TVA 20 %, MAD ; lignes = libellé, quantité, prix PrintFlow) | `orderNumber` (= `invoice_origin` de la facture) |
+| **F1** | Commande `DELIVERED` (`GET /api/orders?status=DELIVERED`) | Client créé/mis à jour (adresse de facturation, ICE, délai de paiement par défaut), **facture client** (TVA 20 %, MAD ; lignes = libellé, quantité, prix PrintFlow) imprimée avec les mentions légales de la société | `orderNumber` (= `invoice_origin` de la facture) |
 | **F2** | Facture payée dans Odoo (lu à chaque passage, même requête que F1) | Statut de paiement visible dans le connecteur : résumé dans `/status` (nombre par statut, reste à encaisser), détail par commande dans `/invoices`. Rien n'est écrit dans PrintFlow | n° de commande (`invoice_origin`) |
 | **F3** | Alerte stock (`GET /api/stock-alerts`, compte de service) | Matière copiée en produit d'achat + **demande de prix brouillon, une par fournisseur** (fournisseur = celui d'Odoo ; quantité proposée = 2 × seuil − disponible) | une demande pour ce produit depuis la dernière réception (`RECEIPT`) dans PrintFlow, quel que soit son état |
 
@@ -75,6 +75,7 @@ Brancher un **ERP financier (Odoo 17 Community)** à PrintFlow pour gérer ce qu
    | `GET /api/orders?status=DELIVERED` | liste à facturer | ✅ 200 |
    | `GET /api/orders/{id}` | lignes de la facture | ❌ 403 |
    | `GET /api/customers/{id}` | nom, ICE du client | ❌ 403 |
+   | `GET /api/addresses?customerId=` | adresse de facturation | ❌ (lu dans le code : `AddressController.list`) |
    | `GET /api/product-variants`, `/api/products` | (plus tard : produits Odoo) | ❌ 403 |
    | `GET /api/stock-alerts` | flux F3 | ✅ 200 |
    | `GET /api/stock-movements?type=RECEIPT` | flux F3 (dernière réception) | ✅ 200 |
@@ -82,8 +83,8 @@ Brancher un **ERP financier (Odoo 17 Community)** à PrintFlow pour gérer ce qu
    Le connecteur gère **les deux options par simple réglage** (`PRINTFLOW_AUTH_MODE`), sans réécriture :
    - (a) `bot-user` : compte technique dédié `odoo-bot` (rôle `ROLE_SALES`), comme `twin-site` → **aucune ligne de code
      PrintFlow modifiée**. Créé par `infrastructure/odoo/provision_printflow_bot.py`. **Utilisé aujourd'hui** (vérifié).
-   - (b) `service-account` : ajouter `ROLE_SERVICE` à la lecture de `OrderController.get` et `CustomerController.get`
-     (2 lignes, par les auteurs des services). Plus propre : moindre privilège et pas de mot de passe utilisateur.
+   - (b) `service-account` : ajouter `ROLE_SERVICE` à la lecture de `OrderController.get`, `CustomerController.get` et
+     `AddressController.list` (3 lignes, par les auteurs des services). Plus propre : moindre privilège et pas de mot de passe utilisateur.
    Proposition : (a) maintenant, (b) quand Imad le valide → passer `PRINTFLOW_AUTH_MODE=service-account`.
 4. **Fournisseurs** : définis dans Odoo (maître) — d'accord ? *Appliqué en v1* : le fournisseur d'une matière est le premier de
    l'onglet Achats de son produit dans Odoo. Sans fournisseur, rien n'est inventé : `/status` affiche « fournisseur à définir ».

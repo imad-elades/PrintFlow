@@ -7,7 +7,7 @@ PrintFlow reste le MES (atelier, commandes, stock). Le pourquoi, le périmètre 
 
 | Flux | Ce qui se passe | Côté humain |
 |---|---|---|
-| **F1** facture | Commande `DELIVERED` dans PrintFlow → **facture brouillon** dans Odoo (client copié, TVA 20 %, MAD) | Le comptable valide (numéro légal) |
+| **F1** facture | Commande `DELIVERED` dans PrintFlow → **facture brouillon** dans Odoo (client copié avec adresse et ICE, TVA 20 %, MAD, délai de paiement) | Le comptable valide (numéro légal) |
 | **F2** paiement | Odoo dit où en est chaque facture (brouillon, impayée, partielle, payée…) → vue `/status` et `/invoices` | Le comptable enregistre les paiements dans Odoo |
 | **F3** achat | Matière sous son seuil d'alerte → **demande de prix brouillon** chez son fournisseur Odoo | L'acheteur vérifie et envoie |
 
@@ -36,10 +36,11 @@ Garanties pour l'équipe : **aucun fichier existant modifié** (la branche ne fa
 Prérequis : la stack PrintFlow tourne (voir le README principal), JDK 21 pour construire le connecteur.
 
 ```sh
-# 1. Une seule fois : ajouter le bloc ODOO_* à .env et remplacer les change-me
+# 1. Une seule fois : ajouter le bloc ODOO_* à .env, remplacer les change-me
+#    et renseigner l'identité légale de la société (ODOO_COMPANY_* : adresse, ICE, IF, RC, TP, CNSS)
 cat infrastructure/odoo/odoo.env.example >> .env
 
-# 2. Base Odoo + initialisation (relançable sans risque ; ~1 min 30 sur une base neuve)
+# 2. Base Odoo + initialisation (relançable sans risque ; ~2 min sur une base neuve)
 docker compose -f docker-compose.odoo.yml up -d odoo-db
 docker compose -f docker-compose.odoo.yml --profile init run --rm odoo-init
 
@@ -77,9 +78,12 @@ Toutes dans `.env` (bloc copié depuis `infrastructure/odoo/odoo.env.example`), 
 | `ODOO_PRICES_INCLUDE_TAX` | `false` | Prix PrintFlow HT (Odoo ajoute 20 %) ; `true` = TTC (CADRAGE §7 Q1) |
 | `ODOO_AUTO_POST` | `false` | `false` = factures brouillon, le comptable valide ; `true` = le connecteur valide |
 | `ODOO_SYNC_INTERVAL_MS` | `60000` | Délai entre deux passages (fin d'un passage → début du suivant) |
+| `ODOO_PAYMENT_TERM_DAYS` | `30` | Délai de paiement donné à un client qui n'en a pas dans Odoo (0 = comptant ; Odoo fournit 0, 15, 21, 30, 45) |
 | `ODOO_PURCHASE_ENABLED` | `true` | Flux F3 ; `false` le coupe seul |
 | `ODOO_PURCHASE_TARGET_FACTOR` | `2` | Quantité proposée = facteur × seuil − disponible (≥ 1) |
 | `ODOO_DB_NAME`, `ODOO_HOST_PORT`, `ODOO_COMPANY_NAME` | `printflow`, `8069`, `PrintFlow Atelier` | Base, port local, nom de la société |
+| `ODOO_COMPANY_STREET`, `_ZIP`, `_CITY`, `_PHONE`, `_EMAIL`, `_WEBSITE` | vide | Adresse et contact imprimés en tête des documents |
+| `ODOO_COMPANY_ICE`, `_IF`, `_RC`, `_PATENTE`, `_CNSS`, `_CAPITAL` | vide | Mentions légales du pied de page ; vide = rien n'est écrasé dans Odoo |
 | `ODOO_DB_PASSWORD`, `ODOO_ADMIN_PASSWORD` | à choisir | Postgres d'Odoo, compte `admin` d'Odoo |
 | `ODOO_CONNECTOR_LOGIN`, `ODOO_CONNECTOR_PASSWORD` | `printflow-connector`, à choisir | Utilisateur technique Odoo du connecteur |
 | `PRINTFLOW_AUTH_MODE` | `bot-user` | Lecture de PrintFlow : `bot-user` ou `service-account` (CADRAGE §7 Q3) |
@@ -93,8 +97,11 @@ Toutes dans `.env` (bloc copié depuis `infrastructure/odoo/odoo.env.example`), 
 - Toutes les commandes `DELIVERED` sont lues (toutes les pages). Une seule requête Odoo dit lesquelles ont déjà une facture :
   celles-là sont sautées sans lire leur détail.
 - **Jamais deux factures pour une commande**, même si le comptable a annulé la première (son choix est respecté).
-- Client : copie de la fiche PrintFlow (nom, e-mail, téléphone, ICE, Maroc, français), retrouvée par son code et mise à jour
-  si PrintFlow l'a changée. Un ICE qui n'a pas 15 chiffres est omis avec un avertissement, sans bloquer la facture.
+- Client : copie de la fiche PrintFlow (nom, e-mail, téléphone, ICE, **adresse de facturation**, français), retrouvée par
+  son code et mise à jour si PrintFlow l'a changée. Un ICE qui n'a pas 15 chiffres, ou un client sans adresse, n'empêche pas
+  la facture : avertissement. Pays : « Maroc » directement, les autres par code ISO ou par nom.
+- Délai de paiement : un client qui n'en a pas reçoit `ODOO_PAYMENT_TERM_DAYS` (30 jours) et Odoo l'applique à ses factures ;
+  un délai fixé par le comptable pour un client n'est jamais remplacé.
 - Lignes : libellé, quantité, prix unitaire de PrintFlow ; TVA vente 20 % de la société. Contrôle : le HT d'Odoo doit égaler
   le total PrintFlow, sinon avertissement.
 
@@ -118,13 +125,28 @@ Toutes dans `.env` (bloc copié depuis `infrastructure/odoo/odoo.env.example`), 
 Chaque flux est protégé séparément : PrintFlow ou Odoo injoignable → le passage est noté en erreur, rien ne plante,
 l'autre flux continue, tout est réessayé au passage suivant. Délais réseau : 5 s (connexion), 30 s (réponse).
 
+## Des factures conformes
+
+L'init (étape 5, `03_documents.py`) règle ce qu'Odoo imprime sur les factures et les demandes de prix :
+
+| Zone | Contenu | Source |
+|---|---|---|
+| En-tête | Logo PrintFlow, nom, adresse, téléphone, e-mail de la société | `ODOO_COMPANY_*`, `branding/printflow-logo.png` |
+| Client | Nom, adresse de facturation, **ICE** | PrintFlow (customer-service), copié par F1 |
+| Corps | Origine (n° de commande), lignes, TVA 20 %, total, **montant en lettres**, délai de paiement | Connecteur + `l10n_ma` |
+| Pied de page | Nom · **RC · IF · ICE · TP · CNSS** · capital | `ODOO_COMPANY_*` |
+
+Exemples réels (identité **fictive** de démonstration, identifiants en 9) : PDF de l'installation neuve du 08/12 dans le
+dossier de livraison. Les vraies valeurs se recopient depuis les papiers de la société (attestation ICE, RC, etc.).
+`verify.py` signale (sans échouer) les mentions encore manquantes.
+
 ## Vue opérateur
 
 `GET http://localhost:8094/status` (extrait, état réel de la démo) :
 
 ```json
 {
-  "enabled": true, "printflowAuthMode": "bot-user", "pricesIncludeTax": false, "autoPost": false, "intervalSeconds": 30,
+  "enabled": true, "printflowAuthMode": "bot-user", "pricesIncludeTax": false, "autoPost": false, "paymentTermDays": 30, "intervalSeconds": 30,
   "lastRun":  { "delivered": 2, "created": 0, "alreadyInvoiced": 2, "failed": 0, "runError": null },
   "payments": { "invoices": 2, "byStatus": { "DRAFT": 1, "PARTIAL": 1, "...": 0 }, "outstandingAmount": 2104.0 },
   "purchasing": { "enabled": true, "targetFactor": 2,
@@ -146,9 +168,9 @@ Spring Boot 3.3 / Java 21, même structure que les autres services.
 | `HttpTimeouts` | Délais de connexion et de réponse sur tous les appels sortants : un serveur muet ne bloque jamais la synchro |
 | `KeycloakTokenSource` | Jeton Keycloak en cache ; `bot-user` (mot de passe) ou `service-account` (client credentials) |
 | `PrintFlowHttp` | **Le seul chemin vers PrintFlow : des `GET`**. Un 401/403 renvoie vers CADRAGE §7 Q3 |
-| `PrintFlowReader` | Commandes `DELIVERED`, détail d'une commande, fiche client |
+| `PrintFlowReader` | Commandes `DELIVERED`, détail d'une commande, fiche client et son adresse de facturation |
 | `InventoryReader` | Alertes de stock, dernière réception d'une matière (compte de service) |
-| `OdooInvoicer`, `InvoiceSync` | F1 : client + facture, une commande en échec n'arrête pas les autres |
+| `OdooInvoicer`, `InvoiceSync` | F1 : client (adresse, ICE, délai de paiement) + facture, une commande en échec n'arrête pas les autres |
 | `InvoiceStatusReader`, `PaymentStatus`, `PaymentSnapshot` | F2 : une requête par 200 commandes, partagée avec F1 ; traduction des états Odoo ; résumé |
 | `OdooPurchaser`, `Replenishment` | F3 : produit d'achat, fournisseur, demande brouillon par fournisseur, quantité |
 | `SyncScheduler`, `StatusController` | Passages périodiques (délai fixe, jamais deux en même temps) ; `/status`, `/invoices` |
@@ -156,7 +178,7 @@ Spring Boot 3.3 / Java 21, même structure que les autres services.
 ## Tests et vérifications
 
 ```sh
-cd backend/odoo-connector && ./mvnw test      # 83 tests, sans réseau : faux Odoo, faux PrintFlow, faux Keycloak, serveur muet
+cd backend/odoo-connector && ./mvnw test      # 89 tests, sans réseau : faux Odoo, faux PrintFlow, faux Keycloak, serveur muet
 ```
 
 **Contre les vrais systèmes locaux** (PrintFlow + Keycloak + Odoo 17) :
@@ -170,6 +192,7 @@ cd backend/odoo-connector && ./mvnw test      # 83 tests, sans réseau : faux Od
 | 07/12 | F3 | Encres blanche (6 L / seuil 10) et magenta (4 L / seuil 8) : sans fournisseur → « à définir » ; fournisseurs de démo → **P00001** brouillon 14 L + 12 L × 180 = HT 4 680 + TVA 936 ; connecteur redémarré : aucune 2ᵉ demande |
 | 08/12 | Installation neuve | Clone propre, projet Docker séparé : init 1 min 25, `verify.py` tout vert, init relancée sans effet ; connecteur : F1 2 factures (4 104 et 6 840), F2 2 `DRAFT`, F3 2 « à définir » puis P00001 |
 | 08/12 | Non-root | Conteneur lancé en utilisateur `connector` (uid 999), mêmes résultats |
+| 08/12 | Factures conformes | 2ᵉ installation neuve (init 1 min 50, `verify.py` tout vert) : clients avec adresse de facturation, ICE et délai 30 jours (échéance 07/01/2027) ; PDF facture et demande de prix avec logo, en-tête et mentions légales |
 
 **Non-régression (CADRAGE P6), 08/12, connecteur actif (passage toutes les 30 s) pendant les tests de l'équipe :**
 
@@ -202,6 +225,8 @@ cd backend/odoo-connector && ./mvnw test      # 83 tests, sans réseau : faux Od
 
 - **Lignes de facture en texte** (libellé, quantité, prix) : les articles vendus ne sont pas copiés en produits Odoo,
   donc pas d'analyse des ventes par produit dans Odoo (à ajouter si l'équipe en a besoin : CADRAGE §7 Q3, lecture du catalogue).
+- Les clients copiés **avant** une modification de leur fiche dans PrintFlow sont mis à jour à leur facture suivante
+  (pas de relecture des clients à chaque passage).
 - **HT par hypothèse** (CADRAGE §7 Q1) et **facturation à `DELIVERED`** (Q2) : un réglage ou une ligne à changer selon la réponse de l'équipe.
 - **Synchro par passages** (60 s par défaut), pas par événements : une facture apparaît environ une minute après la livraison au plus.
 - F3 : après une réception **partielle**, si la matière est encore en alerte, une nouvelle demande brouillon est proposée ;
@@ -223,6 +248,10 @@ cd backend/odoo-connector && ./mvnw test      # 83 tests, sans réseau : faux Od
   va dans `description`.
 - Par l'API, une ligne d'achat ne reçoit ni libellé, ni prix, ni unité, ni taxes automatiquement : le connecteur les donne tous.
 - Les noms d'unités sont traduits : le connecteur les cherche en anglais (`context: {lang: en_US}`).
+- **PDF sans mise en page** quand Odoo est publié sur un autre port que 8069 (ou derrière un nom de domaine) : wkhtmltopdf
+  tourne *dans* le conteneur et recharge styles et logo depuis l'adresse vue par le navigateur, injoignable de l'intérieur.
+  L'init fixe `report.url` = Odoo lui-même.
+- L'IF n'est pas mis dans le champ « N° TVA » d'Odoo, qui l'imprimerait sous « Tax ID » : il est dans le pied de page.
 - Pendant l'init, deux lignes `<string>:38: (ERROR/3) Unexpected indentation` s'affichent : c'est Odoo qui lit la description
   d'un module (format RST). Sans effet : l'init finit par « Odoo prêt » et `verify.py` est tout vert.
 
@@ -234,6 +263,6 @@ docker compose -f docker-compose.odoo.yml --profile connector down    # supprime
 docker compose -f docker-compose.odoo.yml --profile connector down -v # EFFACE la base Odoo (factures, achats) : irréversible
 ```
 
-Fichiers ajoutés par l'intégration : `docker-compose.odoo.yml`, `infrastructure/odoo/` (init, vérification, compte
-`odoo-bot`, fournisseurs de démo, exemple de `.env`), `backend/odoo-connector/`, `documentation/odoo/`.
+Fichiers ajoutés par l'intégration : `docker-compose.odoo.yml`, `infrastructure/odoo/` (init, documents et logo, vérification,
+compte `odoo-bot`, fournisseurs de démo, exemple de `.env`), `backend/odoo-connector/`, `documentation/odoo/`.
 `scripts/build-all.sh` (fichier commun) n'inclut pas encore le connecteur : à ajouter quand l'équipe aura validé le cadrage.
