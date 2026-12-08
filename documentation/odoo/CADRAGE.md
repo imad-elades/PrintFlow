@@ -1,6 +1,10 @@
 # PrintFlow × Odoo — Fiche de cadrage
 
-> v0.1 — 2026-12-07 — Haytame (responsable intégration Odoo) · Branche `feature/odoo-connector` · **À valider par l'équipe avant tout code.**
+> v1.0 — 2026-12-08 — Haytame (responsable intégration Odoo) · Branche `feature/odoo-connector`
+>
+> **État : v1 livrée sur la branche** (flux F1, F2, F3 ; 83 tests ; non-régression prouvée, cf. P6). Les questions du §7 ont reçu
+> un **choix par défaut réversible par réglage** ; l'équipe les confirme ou les change pendant la relecture de la PR.
+> Mode d'emploi, variables, vérifications : [README.md](README.md).
 
 ## 1. Objectif
 
@@ -12,11 +16,11 @@ Brancher un **ERP financier (Odoo 17 Community)** à PrintFlow pour gérer ce qu
 | # | Principe | Concrètement |
 |---|---|---|
 | P1 | **ISA-95** | PrintFlow = MES (niveau 3, atelier). Odoo = ERP financier (niveau 4, argent). |
-| P2 | **Zéro modification de l'existant** | Ajout uniquement : `backend/odoo-connector/`, `docker-compose.odoo.yml`, `documentation/odoo/`. Aucun service, ni `docker-compose.yml`, ni `init-databases.sh` modifié. |
+| P2 | **Zéro modification de l'existant** | Ajout uniquement : `backend/odoo-connector/`, `docker-compose.odoo.yml`, `infrastructure/odoo/`, `documentation/odoo/`. Aucun service, ni `docker-compose.yml`, ni `init-databases.sh` modifié (`git diff --diff-filter=M origin/main...` est vide). |
 | P3 | **Lecture seule sur PrintFlow** | Le connecteur ne fait que des `GET` sur les API existantes (même modèle que `SourceWatcher` de notification-service). |
 | P4 | **Désactivé par défaut** | `ODOO_ENABLED=false`. Sans le 2ᵉ fichier compose, Odoo n'existe pas. |
 | P5 | **Un seul point de contact** | Seul `odoo-connector` parle à Odoo (couche anti-corruption). |
-| P6 | **Non-régression prouvée** | `business_rules_test.py`, `payment_test.py`, `e2e_scenario.py` lancés avant/après ; résultats dans la PR. |
+| P6 | **Non-régression prouvée** | `business_rules_test.py`, `payment_test.py`, `e2e_scenario.py` lancés sans puis avec le connecteur actif : **mêmes résultats ligne par ligne** (détail au §10). |
 
 ## 3. Qui possède quelle donnée (une seule source de vérité)
 
@@ -49,7 +53,7 @@ Brancher un **ERP financier (Odoo 17 Community)** à PrintFlow pour gérer ce qu
 ## 6. Technique
 
 - `odoo-connector` : Spring Boot 3 / Java 21 (comme les autres), port **8094**, synchro périodique (60 s, `ODOO_SYNC_INTERVAL_MS`).
-- Appels Odoo : API officielle **JSON-RPC** + utilisateur technique + clé API (jamais d'écriture directe dans la base Odoo).
+- Appels Odoo : API officielle **JSON-RPC** + utilisateur technique (mot de passe en local, **clé API** en production ; jamais d'écriture directe dans la base Odoo).
 - **Pas de base propre au connecteur** (décision v1) : Odoo est la mémoire. La correspondance commande → facture est
   dans la facture elle-même (`invoice_origin` = n° de commande), le client par sa référence (`ref` = code client PrintFlow).
   Avantages : une seule source de vérité, rien à resynchroniser si on efface le connecteur. Une base (journal d'audit,
@@ -58,10 +62,12 @@ Brancher un **ERP financier (Odoo 17 Community)** à PrintFlow pour gérer ce qu
   n'arrête pas les autres et est réessayée au passage suivant, endpoints `/actuator/health` et `/status` (dernier passage, échecs).
 - `docker-compose.odoo.yml` : `odoo-db` (postgres 16.4) + `odoo` (17.0, port 8069) + `odoo-connector` (profil `connector`).
 
-## 7. Questions pour l'équipe (à trancher avant de coder)
+## 7. Questions pour l'équipe (choix par défaut appliqués en v1, à confirmer)
 
 1. **Prix HT ou TTC ?** PrintFlow ne stocke aucune TVA (`unitPrice`, `totalAmount`). Proposition : prix = **HT**, Odoo ajoute 20 %.
+   *Appliqué en v1* : HT. Si l'équipe répond TTC : `ODOO_PRICES_INCLUDE_TAX=true` (aucun code à changer).
 2. **Facturer à `DELIVERED` ou à `SHIPPED` ?** Proposition : `DELIVERED`.
+   *Appliqué en v1* : `DELIVERED` (une ligne dans `PrintFlowReader.deliveredOrders()` si l'équipe préfère `SHIPPED`).
 3. **Droits de lecture du connecteur.** Mesuré le 2026-12-07 avec le compte de service (`ROLE_SERVICE`) :
 
    | API | Besoin | ROLE_SERVICE |
@@ -97,3 +103,21 @@ Brancher un **ERP financier (Odoo 17 Community)** à PrintFlow pour gérer ce qu
 - Écrans « PrintFlow » dans Odoo pour le comptable.
 - Facture électronique DGI (Maroc).
 - Écriture en retour dans PrintFlow (statut « payée » sur la commande), après accord de l'équipe.
+
+## 10. Non-régression (P6) — 2026-12-08
+
+Tests de l'équipe lancés sur PrintFlow local, d'abord connecteur arrêté, puis **connecteur actif** (passage toutes les 30 s) :
+
+| Script | Sans connecteur | Avec connecteur actif |
+|---|---|---|
+| `scripts/business_rules_test.py` | 98 / 103 | 98 / 103 — mêmes 5 échecs, ligne par ligne |
+| `scripts/e2e_scenario.py` | 21 / 22 | 21 / 22 — même étape |
+| `scripts/payment_test.py` | 40 OK, 2 échecs, arrêt à la section YouCan Pay | 40 OK, mêmes 2 échecs, même arrêt |
+| `business_rules_test.py` corrigé d'une ligne (copie hors dépôt) | 103 / 103 | 103 / 103 — et la commande de test livrée a été facturée par le connecteur 23 s plus tard |
+
+- Cause des échecs, sans lien avec Odoo : les scripts sont antérieurs à la règle **RG11** (commit `6150eeb`) ; ils déclarent
+  10 pièces bonnes à l'opération suivante alors que la précédente n'en a produit que 9. Correction proposée à Imad (1 ligne).
+  Paiements : CMI et YouCan Pay attendent des clés sandbox, absentes en local ; sans elles le script s'arrête à la section
+  YouCan Pay (ses sections YouCan Pay, PayPal et CMI ne tournent pas, avec ou sans connecteur).
+- Précautions : `CLEANUP=0` (le nettoyage de l'équipe supprimerait les données `[DEMO-FULL]`), bases PrintFlow (11) et Odoo
+  sauvegardées avant, restaurées après : empreintes identiques.

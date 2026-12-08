@@ -1,142 +1,239 @@
 # PrintFlow × Odoo — mode d'emploi
 
-Odoo 17 Community = **ERP financier** de PrintFlow (facture légale, comptabilité, achats). Pourquoi et périmètre : [CADRAGE.md](CADRAGE.md).
+Odoo 17 Community est l'**ERP financier** de PrintFlow : facture légale, comptabilité, achats fournisseurs.
+PrintFlow reste le MES (atelier, commandes, stock). Le pourquoi, le périmètre et les décisions : [CADRAGE.md](CADRAGE.md).
 
-## Ce qui est livré (étape 2)
+## En bref
 
-| Fichier | Rôle |
-|---|---|
-| `docker-compose.odoo.yml` | Stack Odoo **autonome** (projet `printflow-odoo`) : `odoo-db` (Postgres dédié), `odoo` (17.0, figé), `odoo-init` (one-shot) |
-| `infrastructure/odoo/init.sh` | Initialisation **idempotente** : base, société, modules autorisés manquants, finalisation |
-| `infrastructure/odoo/01_company.py` | Société au **Maroc**, devise **MAD** (avant la compta → plan comptable marocain) |
-| `infrastructure/odoo/02_finalize.py` | Plan comptable `ma`, mot de passe admin, utilisateur technique du connecteur |
-| `infrastructure/odoo/odoo.env.example` | Variables `ODOO_*` à copier dans `.env` |
-| `infrastructure/odoo/verify.py` | Contrôle **par l'API**, avec l'utilisateur technique (comme le futur connecteur) |
+| Flux | Ce qui se passe | Côté humain |
+|---|---|---|
+| **F1** facture | Commande `DELIVERED` dans PrintFlow → **facture brouillon** dans Odoo (client copié, TVA 20 %, MAD) | Le comptable valide (numéro légal) |
+| **F2** paiement | Odoo dit où en est chaque facture (brouillon, impayée, partielle, payée…) → vue `/status` et `/invoices` | Le comptable enregistre les paiements dans Odoo |
+| **F3** achat | Matière sous son seuil d'alerte → **demande de prix brouillon** chez son fournisseur Odoo | L'acheteur vérifie et envoie |
 
-La stack PrintFlow n'est pas modifiée : aucun service, ni `docker-compose.yml`, ni `.env.example` touché.
+Garanties pour l'équipe : **aucun fichier existant modifié** (la branche ne fait qu'ajouter), **lecture seule** sur PrintFlow
+(uniquement des `GET`), **désactivé par défaut** (`ODOO_ENABLED=false`), un seul composant parle à Odoo.
 
-## Démarrer
+## Architecture
+
+```
+                       PrintFlow (MES, inchangé)                         Odoo 17 (ERP financier)
+  order-service :8083 ── GET commandes DELIVERED, lignes ─┐
+  customer-service :8081 ── GET client (nom, ICE) ────────┤   odoo-connector :8094     JSON-RPC    odoo :8069 ── odoo-db
+  inventory-service :8085 ── GET alertes, réceptions ─────┼──► (Spring Boot, Java 21) ───────────► account, l10n_ma,
+  Keycloak :9080 ── jeton odoo-bot / compte de service ───┘    pas de base propre                   purchase, contacts
+                                                               GET /status, /invoices (127.0.0.1)
+```
+
+- Deux projets Docker Compose séparés : `docker-compose.yml` (PrintFlow, projet `printflow`) n'est pas touché ;
+  `docker-compose.odoo.yml` (projet `printflow-odoo`) a sa propre base Postgres et ses volumes.
+- Le connecteur rejoint le réseau `printflow_default` (externe, jamais créé ni modifié) pour joindre les services par leur nom.
+- **Pas de base propre au connecteur** : Odoo est la mémoire. Commande → facture par `invoice_origin` (= n° de commande),
+  client par `ref` (= code client PrintFlow), matière par la référence produit (= SKU). Effacer le connecteur ne perd rien.
+
+## Démarrer de zéro
+
+Prérequis : la stack PrintFlow tourne (voir le README principal), JDK 21 pour construire le connecteur.
 
 ```sh
-# 1. une seule fois : copier le bloc ODOO_* dans .env et remplacer les change-me
+# 1. Une seule fois : ajouter le bloc ODOO_* à .env et remplacer les change-me
 cat infrastructure/odoo/odoo.env.example >> .env
 
-# 2. base + initialisation (relançable sans risque)
+# 2. Base Odoo + initialisation (relançable sans risque ; ~1 min 30 sur une base neuve)
 docker compose -f docker-compose.odoo.yml up -d odoo-db
 docker compose -f docker-compose.odoo.yml --profile init run --rm odoo-init
 
-# 3. Odoo
-docker compose -f docker-compose.odoo.yml up -d odoo          # http://localhost:8069  (admin / ODOO_ADMIN_PASSWORD)
+# 3. Odoo, puis contrôle par l'API
+docker compose -f docker-compose.odoo.yml up -d odoo        # http://localhost:8069  (admin / ODOO_ADMIN_PASSWORD)
+python3 infrastructure/odoo/verify.py                     # doit finir par « TOUT EST OK »
 
-# 4. contrôle
-python3 infrastructure/odoo/verify.py                       # doit finir par « TOUT EST OK »
+# 4. Compte technique PrintFlow du connecteur (Keycloak démarré ; idempotent)
+python3 infrastructure/odoo/provision_printflow_bot.py
+
+# 5. Construire et lancer le connecteur (ODOO_ENABLED=true ici, .env garde false)
+(cd backend/odoo-connector && ./mvnw -q package -DskipTests)
+ODOO_ENABLED=true docker compose -f docker-compose.odoo.yml --profile connector up -d --build odoo-connector
+
+# 6. Regarder
+curl -s http://localhost:8094/status
+curl -s http://localhost:8094/invoices
+docker logs -f printflow-odoo-odoo-connector-1
+
+# 7. Démo F3 seulement : des fournisseurs FICTIFS pour les matières en alerte (en vrai, l'acheteur les saisit dans Odoo)
+python3 infrastructure/odoo/demo_suppliers.py
 ```
 
-Arrêter : `docker compose -f docker-compose.odoo.yml stop` (PrintFlow continue). Tout effacer côté Odoo : `docker compose -f docker-compose.odoo.yml down -v`.
+Sans `ODOO_ENABLED=true`, le conteneur démarre, l'écrit dans son journal et ne synchronise rien.
+Activé avec une configuration incomplète, il **refuse de démarrer** en nommant la variable manquante
+(`restart: on-failure:5` : pas de boucle de redémarrage infinie ; `mem_limit: 384m`).
 
-## Ce que `verify.py` garantit
+## Variables
 
-- Authentification de l'utilisateur technique `printflow-connector`.
-- Société Maroc, devise MAD, **TVA vente 20 %** par défaut (plan comptable `l10n_ma`).
-- Modules autorisés installés (`account`, `l10n_ma`, `purchase`, `contacts`) et **aucun module interdit** (`mrp`, `stock`, `sale`, `sale_management`, `quality`, `maintenance`, `purchase_stock`).
-- Inscription libre fermée ; interface **en français** (traductions réellement chargées) et fuseau **Africa/Casablanca**.
-- Droits suffisants : création contact + produit + facture brouillon (2 × 10 MAD = 20 HT → 4 TVA → 24 TTC), puis nettoyage.
+Toutes dans `.env` (bloc copié depuis `infrastructure/odoo/odoo.env.example`), sauf mention contraire.
+
+| Variable | Défaut | Rôle |
+|---|---|---|
+| `ODOO_ENABLED` | `false` | Interrupteur général du connecteur |
+| `ODOO_PRICES_INCLUDE_TAX` | `false` | Prix PrintFlow HT (Odoo ajoute 20 %) ; `true` = TTC (CADRAGE §7 Q1) |
+| `ODOO_AUTO_POST` | `false` | `false` = factures brouillon, le comptable valide ; `true` = le connecteur valide |
+| `ODOO_SYNC_INTERVAL_MS` | `60000` | Délai entre deux passages (fin d'un passage → début du suivant) |
+| `ODOO_PURCHASE_ENABLED` | `true` | Flux F3 ; `false` le coupe seul |
+| `ODOO_PURCHASE_TARGET_FACTOR` | `2` | Quantité proposée = facteur × seuil − disponible (≥ 1) |
+| `ODOO_DB_NAME`, `ODOO_HOST_PORT`, `ODOO_COMPANY_NAME` | `printflow`, `8069`, `PrintFlow Atelier` | Base, port local, nom de la société |
+| `ODOO_DB_PASSWORD`, `ODOO_ADMIN_PASSWORD` | à choisir | Postgres d'Odoo, compte `admin` d'Odoo |
+| `ODOO_CONNECTOR_LOGIN`, `ODOO_CONNECTOR_PASSWORD` | `printflow-connector`, à choisir | Utilisateur technique Odoo du connecteur |
+| `PRINTFLOW_AUTH_MODE` | `bot-user` | Lecture de PrintFlow : `bot-user` ou `service-account` (CADRAGE §7 Q3) |
+| `ODOO_BOT_USER`, `ODOO_BOT_PASSWORD` | `odoo-bot`, à choisir | Compte technique PrintFlow (mode `bot-user`) |
+| `SERVICE_CLIENT_SECRET` | déjà dans `.env` | Compte de service PrintFlow : F3 lit le stock avec lui (obligatoire si F3 actif) |
+| `ODOO_SYNC_INITIAL_DELAY_MS` · `HTTP_CONNECT_TIMEOUT` · `HTTP_READ_TIMEOUT` | `15000` · `5s` · `30s` | Avancé, hors `.env` : 1ᵉʳ passage, délais réseau |
+
+## Les trois flux, règle par règle
+
+**F1 — commande livrée → facture**
+- Toutes les commandes `DELIVERED` sont lues (toutes les pages). Une seule requête Odoo dit lesquelles ont déjà une facture :
+  celles-là sont sautées sans lire leur détail.
+- **Jamais deux factures pour une commande**, même si le comptable a annulé la première (son choix est respecté).
+- Client : copie de la fiche PrintFlow (nom, e-mail, téléphone, ICE, Maroc, français), retrouvée par son code et mise à jour
+  si PrintFlow l'a changée. Un ICE qui n'a pas 15 chiffres est omis avec un avertissement, sans bloquer la facture.
+- Lignes : libellé, quantité, prix unitaire de PrintFlow ; TVA vente 20 % de la société. Contrôle : le HT d'Odoo doit égaler
+  le total PrintFlow, sinon avertissement.
+
+**F2 — où en est chaque facture**
+- `DRAFT` (brouillon, pas encore due), `UNPAID`, `PARTIAL`, `IN_PAYMENT`, `PAID`, `REVERSED` (avoir), `CANCELLED`.
+  Les valeurs brutes d'Odoo (`state`, `payment_state`) sont données à côté.
+- Reste à encaisser = reste dû des factures `UNPAID` et `PARTIAL`. Le numéro n'est affiché qu'une fois la facture validée.
+- Facture annulée puis refaite à la main : la facture vivante l'emporte. Rien n'est écrit dans PrintFlow.
+
+**F3 — alerte stock → demande de prix**
+- Lecture des alertes de stock avec le **compte de service** (`ROLE_SERVICE` lit déjà le stock ; aucun rôle ajouté).
+- La matière devient un produit **d'achat seulement** dans Odoo (référence = SKU, unité convertie, sans stock Odoo).
+- Fournisseur = le premier de l'onglet Achats du produit dans Odoo. **Aucun fournisseur → rien n'est inventé** :
+  `/status` affiche « fournisseur à définir » (et le journal le dit une seule fois).
+- **Une demande par fournisseur**, regroupant ses matières ; quantité = 2 × seuil − disponible, arrondie au-dessus,
+  au moins le minimum du fournisseur ; prix du fournisseur ; situation du stock dans les notes.
+- Déjà demandé = une ligne d'achat existe pour ce produit **depuis la dernière réception** de la matière dans PrintFlow,
+  quel que soit son état (une demande annulée par l'acheteur est respectée jusqu'à la prochaine réception).
+- Les demandes restent **brouillon** : le connecteur ne confirme ni n'envoie jamais rien au fournisseur.
+
+Chaque flux est protégé séparément : PrintFlow ou Odoo injoignable → le passage est noté en erreur, rien ne plante,
+l'autre flux continue, tout est réessayé au passage suivant. Délais réseau : 5 s (connexion), 30 s (réponse).
+
+## Vue opérateur
+
+`GET http://localhost:8094/status` (extrait, état réel de la démo) :
+
+```json
+{
+  "enabled": true, "printflowAuthMode": "bot-user", "pricesIncludeTax": false, "autoPost": false, "intervalSeconds": 30,
+  "lastRun":  { "delivered": 2, "created": 0, "alreadyInvoiced": 2, "failed": 0, "runError": null },
+  "payments": { "invoices": 2, "byStatus": { "DRAFT": 1, "PARTIAL": 1, "...": 0 }, "outstandingAmount": 2104.0 },
+  "purchasing": { "enabled": true, "targetFactor": 2,
+                  "lastRun": { "alerts": 2, "rfqCreated": 0, "alreadyRequested": 2, "noSupplier": 0, "failed": 0 } }
+}
+```
+
+`GET http://localhost:8094/invoices` : pour chaque commande livrée, `invoiceNumber` (null tant que brouillon), `status`,
+`amountTotal`, `amountResidual`, `dueDate`, plus `odooState` / `odooPaymentState`. Aucun secret, aucun nom de client.
+
+## Code du connecteur (`backend/odoo-connector`)
+
+Spring Boot 3.3 / Java 21, même structure que les autres services.
+
+| Classe | Rôle |
+|---|---|
+| `OdooProperties`, `OdooStartupReport` | Réglages `ODOO_*` contrôlés au démarrage (fail-fast), mot de passe jamais affiché, résumé dans le journal |
+| `OdooClient` | API externe officielle d'Odoo (JSON-RPC) : `authenticate`, `executeKw`. Toute erreur → `OdooException` ; après une erreur, se reconnecte au passage suivant (mot de passe changé, base recréée) |
+| `HttpTimeouts` | Délais de connexion et de réponse sur tous les appels sortants : un serveur muet ne bloque jamais la synchro |
+| `KeycloakTokenSource` | Jeton Keycloak en cache ; `bot-user` (mot de passe) ou `service-account` (client credentials) |
+| `PrintFlowHttp` | **Le seul chemin vers PrintFlow : des `GET`**. Un 401/403 renvoie vers CADRAGE §7 Q3 |
+| `PrintFlowReader` | Commandes `DELIVERED`, détail d'une commande, fiche client |
+| `InventoryReader` | Alertes de stock, dernière réception d'une matière (compte de service) |
+| `OdooInvoicer`, `InvoiceSync` | F1 : client + facture, une commande en échec n'arrête pas les autres |
+| `InvoiceStatusReader`, `PaymentStatus`, `PaymentSnapshot` | F2 : une requête par 200 commandes, partagée avec F1 ; traduction des états Odoo ; résumé |
+| `OdooPurchaser`, `Replenishment` | F3 : produit d'achat, fournisseur, demande brouillon par fournisseur, quantité |
+| `SyncScheduler`, `StatusController` | Passages périodiques (délai fixe, jamais deux en même temps) ; `/status`, `/invoices` |
+
+## Tests et vérifications
+
+```sh
+cd backend/odoo-connector && ./mvnw test      # 83 tests, sans réseau : faux Odoo, faux PrintFlow, faux Keycloak, serveur muet
+```
+
+**Contre les vrais systèmes locaux** (PrintFlow + Keycloak + Odoo 17) :
+
+| Date | Vérification | Résultat |
+|---|---|---|
+| 07/12 | F1 à la main | PF-2026-36BAE7F7 → client « Atlas Trail & Outdoor SARL » (ICE, Maroc) + facture 80 × 42,75 = **HT 3 420 + TVA 684 = 4 104 MAD** ; relancé : aucune 2ᵉ facture |
+| 07/12 | F1 automatique | PF-2026-5A8C73B7 passée à `DELIVERED` (compte `sales`) → facture brouillon **seule, 13 s plus tard** (6 840 MAD TTC) |
+| 07/12 | Panne Odoo | Odoo arrêté → `runError: Odoo unreachable…`, pas de redémarrage ; relancé → reprise sans doublon |
+| 07/12 | F2 | Le comptable valide une facture et encaisse 2 000 MAD → `INV/2026/00001`, `PARTIAL`, **reste à encaisser 2 104 MAD** |
+| 07/12 | F3 | Encres blanche (6 L / seuil 10) et magenta (4 L / seuil 8) : sans fournisseur → « à définir » ; fournisseurs de démo → **P00001** brouillon 14 L + 12 L × 180 = HT 4 680 + TVA 936 ; connecteur redémarré : aucune 2ᵉ demande |
+| 08/12 | Installation neuve | Clone propre, projet Docker séparé : init 1 min 25, `verify.py` tout vert, init relancée sans effet ; connecteur : F1 2 factures (4 104 et 6 840), F2 2 `DRAFT`, F3 2 « à définir » puis P00001 |
+| 08/12 | Non-root | Conteneur lancé en utilisateur `connector` (uid 999), mêmes résultats |
+
+**Non-régression (CADRAGE P6), 08/12, connecteur actif (passage toutes les 30 s) pendant les tests de l'équipe :**
+
+| Script de l'équipe | Sans connecteur | Avec le connecteur actif |
+|---|---|---|
+| `scripts/business_rules_test.py` | 98 / 103 | **98 / 103, mêmes échecs ligne par ligne** |
+| `scripts/e2e_scenario.py` | 21 / 22 | **21 / 22, même étape** |
+| `scripts/payment_test.py` | 40 OK, 2 échecs, arrêt à la section YouCan Pay | **40 OK, mêmes 2 échecs, même arrêt** |
+| `business_rules_test.py` corrigé (copie hors dépôt, 1 ligne) | 103 / 103 | **103 / 103**, et la commande de test livrée a été **facturée par le connecteur 23 s après** |
+
+- Les échecs ne viennent pas d'Odoo : les scripts sont antérieurs à la règle RG11 d'Imad (commit `6150eeb` : on ne peut pas
+  déclarer plus de pièces que l'opération précédente n'en a produit) ; CMI et YouCan Pay demandent des clés sandbox absentes en local
+  (sans elles, `payment_test.py` s'arrête à la section YouCan Pay : les sections YouCan Pay, PayPal et CMI ne tournent pas).
+- Lancés avec `CLEANUP=0` (`scripts/test_cleanup.py` supprimerait les données `[DEMO-FULL]`) ; bases PrintFlow et Odoo
+  sauvegardées avant et restaurées après : empreintes identiques.
 
 ## Sécurité
 
-- Odoo écoute sur `127.0.0.1` uniquement ; une seule base servie (`--db-filter`), **gestionnaire de bases désactivé** (`--no-database-list`).
-- Le mot de passe `admin` par défaut d'une base neuve est remplacé à l'init.
-- **Inscription libre fermée** (`auth_signup.invitation_scope = b2b`) : Odoo 17 l'active par défaut, ce qui afficherait
-  « Don't have an account? » et laisserait n'importe qui créer un compte. Vérifié par `verify.py`.
-- Utilisateur technique au **moindre privilège** : Utilisateur interne, Création de contacts, Facturation, Achats/Administrateur (plus petit groupe qui autorise la création de produits sans ouvrir les réglages comptables). Pas d'administration Odoo.
+- Odoo écoute sur `127.0.0.1` ; une seule base servie (`--db-filter`), **gestionnaire de bases désactivé** (`--no-database-list`).
+- Mot de passe `admin` par défaut remplacé à l'init ; **inscription libre fermée** (Odoo 17 l'ouvre par défaut) ; vérifié par `verify.py`.
+- Utilisateur technique Odoo au **moindre privilège** : Facturation, Contacts, Achats/Administrateur (plus petit groupe qui
+  autorise la création de produits sans ouvrir les réglages comptables). Pas d'administration : la création d'une taxe lui est refusée (vérifié).
+- Côté PrintFlow : `odoo-bot` a `ROLE_SALES` seulement ; F3 utilise le compte de service existant. Le connecteur ne fait que des `GET`.
+- Le conteneur du connecteur ne tourne pas en root. Aucun secret dans le dépôt, les journaux, `/status` ou `/invoices`.
+- `/status` et `/invoices` n'ont **pas d'authentification** : port publié sur `127.0.0.1` uniquement (joignable aussi depuis
+  les réseaux Docker internes). Pour les ouvrir plus largement, les passer d'abord derrière le gateway (JWT).
 - En production : remplacer le mot de passe du connecteur par une **clé API Odoo** (même paramètre côté JSON-RPC).
-- `/status` et `/invoices` n'ont **pas d'authentification** (vue opérateur locale) : port publié sur `127.0.0.1` uniquement,
-  joignable aussi depuis les réseaux Docker internes. Pour les ouvrir plus largement, les passer d'abord derrière le
-  gateway (JWT, rôle manager). Aucun nom de client n'y figure : numéros de commande et de facture, montants, statuts.
+
+## Limites connues de la v1
+
+- **Lignes de facture en texte** (libellé, quantité, prix) : les articles vendus ne sont pas copiés en produits Odoo,
+  donc pas d'analyse des ventes par produit dans Odoo (à ajouter si l'équipe en a besoin : CADRAGE §7 Q3, lecture du catalogue).
+- **HT par hypothèse** (CADRAGE §7 Q1) et **facturation à `DELIVERED`** (Q2) : un réglage ou une ligne à changer selon la réponse de l'équipe.
+- **Synchro par passages** (60 s par défaut), pas par événements : une facture apparaît environ une minute après la livraison au plus.
+- F3 : après une réception **partielle**, si la matière est encore en alerte, une nouvelle demande brouillon est proposée ;
+  l'acheteur l'annule si la première suffit (annulation respectée jusqu'à la réception suivante).
+- F3 : seule la 1ʳᵉ ligne fournisseur compte ; dates de validité et prix par palier de quantité ne sont pas évalués.
+  Unités reconnues : pièces, rouleaux (→ Unités), L, kg, g, m ; une autre unité est comptée en Unités avec un avertissement.
+- Rien n'est écrit dans PrintFlow : le statut « payée » reste dans Odoo et dans `/invoices` (écriture en retour : CADRAGE §9).
+- Une société, une devise (MAD), une base Odoo.
 
 ## Pièges rencontrés (et corrigés)
 
 - Une facture **brouillon** peut déjà porter un numéro (`INV/2026/00001`) : Odoo le *propose* pour la toute première facture
-  d'un journal (pour qu'on puisse changer le format). Ce n'est pas un numéro légal : le connecteur ne l'affiche qu'une fois
-  la facture validée.
-- Relancer `odoo -i <module>` sur un module **déjà installé** recharge ses données ; avec Odoo démarré → verrou sur une tâche planifiée et échec. `init.sh` n'installe donc que les modules **manquants** et ne crée la base que si elle est absente.
-- Un `odoo shell` est un processus séparé : un serveur Odoo démarré gardait en cache les anciens droits. `02_finalize.py` envoie le signal d'invalidation de cache d'Odoo (`registry.signal_changes()`).
+  d'un journal. Ce n'est pas un numéro légal : le connecteur ne l'affiche qu'une fois la facture validée.
+- Relancer `odoo -i <module>` sur un module **déjà installé** recharge ses données ; Odoo démarré → verrou et échec.
+  `init.sh` n'installe donc que les modules **manquants** et ne crée la base que si elle est absente.
+- Un `odoo shell` est un processus séparé : le serveur gardait en cache les anciens droits. `02_finalize.py` envoie le signal
+  d'invalidation de cache d'Odoo (`registry.signal_changes()`).
+- `description_purchase` d'un produit est **imprimé sur la demande envoyée au fournisseur** : la note interne du connecteur
+  va dans `description`.
+- Par l'API, une ligne d'achat ne reçoit ni libellé, ni prix, ni unité, ni taxes automatiquement : le connecteur les donne tous.
+- Les noms d'unités sont traduits : le connecteur les cherche en anglais (`context: {lang: en_US}`).
+- Pendant l'init, deux lignes `<string>:38: (ERROR/3) Unexpected indentation` s'affichent : c'est Odoo qui lit la description
+  d'un module (format RST). Sans effet : l'init finit par « Odoo prêt » et `verify.py` est tout vert.
 
-## Connecteur `backend/odoo-connector` (étape 3)
-
-Service Spring Boot 3.3 / Java 21 (port 8094), même structure que les autres services. **Désactivé par défaut**
-(`ODOO_ENABLED=false` → log « nothing will be synchronised ») ; activé sans configuration complète → refuse de démarrer.
-
-| Classe | Rôle |
-|---|---|
-| `OdooProperties` | Réglages `ODOO_*`, contrôle au démarrage, mot de passe jamais affiché |
-| `OdooClient` | API externe officielle d'Odoo en JSON-RPC : `authenticate`, `executeKw` ; uid mémorisé ; toute erreur → `OdooException` |
-| `PrintFlowReader` | **Lecture seule** de PrintFlow (uniquement des GET) : commandes `DELIVERED` (toutes les pages), détail d'une commande (lignes), client (nom, ICE) |
-| `KeycloakTokenSource` | Jeton Keycloak mis en cache ; mode `bot-user` (compte `odoo-bot`) ou `service-account` (`PRINTFLOW_AUTH_MODE`, cf. CADRAGE §7 Q3) |
-| `OdooInvoicer` | **Flux F1** : une commande livrée → client Odoo (réf = code PrintFlow, ICE dans `company_registry`) + facture (origine = n° de commande, TVA 20 %). **Jamais deux factures** pour une commande (même annulée). Brouillon par défaut. Contrôle HT Odoo = total PrintFlow |
-| `InvoiceSync` | Parcourt toutes les commandes `DELIVERED` ; demande d'abord à Odoo, **en une requête**, lesquelles sont déjà facturées (leur détail n'est même pas lu) ; une commande en échec n'arrête pas les autres (réessayée au passage suivant). Relit Odoo seulement s'il vient de créer des factures (pour F2) |
-| `InvoiceStatusReader` | **Lecture seule** d'Odoo, une requête par 200 commandes : la facture de chaque commande (n° légal, état, paiement, reste dû, échéance). Sert à F1 (sauter) **et** à F2 (afficher). Facture annulée puis refaite à la main : la facture vivante l'emporte |
-| `PaymentStatus` | **Flux F2** : traduit `state` + `payment_state` d'Odoo en `DRAFT`, `UNPAID`, `PARTIAL`, `IN_PAYMENT`, `PAID`, `REVERSED`, `CANCELLED` (valeurs brutes d'Odoo conservées à côté) |
-| `SyncScheduler` | Toutes les 60 s (`ODOO_SYNC_INTERVAL_MS`), **seulement si** `ODOO_ENABLED=true` : F1+F2 puis F3 (`ODOO_PURCHASE_ENABLED`). Chaque flux est protégé séparément : l'échec de l'un (PrintFlow ou Odoo injoignable) est noté, jamais fatal, et n'arrête pas l'autre |
-| `StatusController` | `GET /status` : activé ?, règles (HT/TTC, brouillon), dernier passage (livrées, créées, déjà facturées, échecs + raison), **résumé des paiements** (nombre par statut, reste à encaisser). `GET /invoices` : la facture de chaque commande livrée. **Aucun secret affiché** |
-| `HttpTimeouts` | Délais de connexion (5 s) et de réponse (30 s) sur tous les appels sortants : un serveur qui ne répond plus fait échouer le passage au lieu de bloquer la synchro pour toujours |
-| `InventoryReader` | **Flux F3**, lecture seule de l'inventaire : alertes de stock et dernière réception (`RECEIPT`) d'une matière, avec le **compte de service** (`ROLE_SERVICE` lit déjà le stock ; `odoo-bot` non) |
-| `OdooPurchaser` | **Flux F3** côté Odoo : matière → produit d'achat (réf = SKU, unité convertie), fournisseur = 1ᵉʳ de l'onglet Achats, demande de prix **brouillon** (jamais confirmée ni envoyée par le connecteur), situation du stock en notes |
-| `Replenishment` | **Flux F3** : une demande par fournisseur regroupant ses matières ; rien si une demande existe déjà depuis la dernière réception (même annulée) ; sans fournisseur → « à définir » ; quantité = 2 × seuil − disponible (≥ minimum fournisseur) |
+## Arrêter, effacer
 
 ```sh
-cd backend/odoo-connector && ./mvnw package      # 82 tests (faux Odoo, faux PrintFlow, faux Keycloak, serveur muet)
+docker compose -f docker-compose.odoo.yml --profile connector stop    # connecteur + Odoo ; PrintFlow continue
+docker compose -f docker-compose.odoo.yml --profile connector down    # supprime les conteneurs, garde les données
+docker compose -f docker-compose.odoo.yml --profile connector down -v # EFFACE la base Odoo (factures, achats) : irréversible
 ```
 
-Vérifié aussi contre le vrai Odoo local : authentification, lecture des taxes, **création de taxe refusée** (moindre privilège),
-mauvais mot de passe et Odoo injoignable → messages clairs. Et contre le vrai PrintFlow : en `bot-user`, lecture de la commande
-livrée, de ses lignes et du client (ICE) ; en `service-account`, refus 403 expliqué (renvoie vers CADRAGE §7 Q3).
-
-Compte technique PrintFlow (mode `bot-user`), à créer une fois, Keycloak démarré :
-```sh
-python3 infrastructure/odoo/provision_printflow_bot.py     # idempotent
-```
-
-**Flux F1 vérifié de bout en bout (2026-12-07)** sur PrintFlow et Odoo locaux : commande livrée PF-2026-36BAE7F7 →
-client « Atlas Trail & Outdoor SARL » (ICE 002987654000012, Maroc, français) + facture brouillon
-80 × T-shirt coton 180g à 42,75 → **HT 3 420 + TVA 684 = TTC 4 104 MAD**. Relancé : `ALREADY_INVOICED`, aucune 2ᵉ facture.
-
-Choix de facturation : **brouillon par défaut** (le comptable valide et obtient le numéro légal ; `ODOO_AUTO_POST=true` pour
-valider automatiquement) ; prix PrintFlow considérés **HT** (`ODOO_PRICES_INCLUDE_TAX`, en attente de la réponse de l'équipe) ;
-un ICE invalide (≠ 15 chiffres) n'empêche pas la facture : il est omis et signalé.
-Non ajouté à `scripts/build-all.sh` (fichier commun) tant que l'équipe n'a pas validé le cadrage.
-
-### Le faire tourner tout seul
-
-Prérequis : stack PrintFlow démarrée (le connecteur rejoint son réseau `printflow_default`), Odoo démarré, compte `odoo-bot` créé.
-
-```sh
-(cd backend/odoo-connector && ./mvnw -q package -DskipTests)
-ODOO_ENABLED=true docker compose -f docker-compose.odoo.yml --profile connector up -d --build odoo-connector
-curl -s http://localhost:8094/status        # état + dernier passage + résumé des paiements (F2)
-curl -s http://localhost:8094/invoices      # facture de chaque commande livrée : n°, statut, reste dû, échéance
-docker logs -f printflow-odoo-odoo-connector-1
-```
-
-Sans `ODOO_ENABLED=true` (valeur de `.env` : `false`), le conteneur démarre mais ne synchronise rien.
-Arrêter : `docker compose -f docker-compose.odoo.yml --profile connector stop odoo-connector`.
-`restart: on-failure:5` : une configuration invalide ne tourne pas en boucle de redémarrage ; `mem_limit: 384m`.
-
-**Vérifié en conteneur (2026-12-07)**, passage toutes les 30 s :
-- commande PF-2026-5A8C73B7 passée à `DELIVERED` par le compte démo `sales` → facture brouillon créée **seule, 13 s plus tard**
-  (client « CasaBlues Events SAS », HT 5 700 + TVA 1 140 = TTC 6 840 MAD) ; passages suivants : 0 créée, 2 déjà facturées ;
-  dans Odoo, exactement une facture par commande ;
-- Odoo arrêté → `/status` affiche `runError: Odoo unreachable…`, le connecteur ne redémarre pas ; Odoo relancé → reprise
-  au passage suivant, sans erreur ni doublon.
-
-**Flux F2 vérifié (2026-12-07)** : le comptable (compte `admin`) valide la facture de PF-2026-36BAE7F7 et enregistre
-2 000 MAD → au passage suivant, `/invoices` affiche `INV/2026/00001`, `PARTIAL`, reste 2 104 ; `/status` :
-1 `DRAFT` + 1 `PARTIAL`, **reste à encaisser 2 104 MAD** (un brouillon n'est pas encore dû).
-
-**Flux F3 vérifié (2026-12-07)** sur les vraies alertes de la démo (encres blanche 6 L / seuil 10, magenta 4 L / seuil 8) :
-1. 1ᵉʳ passage : produits d'achat créés dans Odoo, **2 × « fournisseur à définir »**, rien d'inventé ;
-2. `python3 infrastructure/odoo/demo_suppliers.py` (l'acheteur, fournisseurs **fictifs** marqués « démo ») ;
-3. passage suivant : **P00001** brouillon pour « Encres DTF Démo SARL » : 14 L + 12 L × 180 = HT 4 680 + TVA 936 = TTC 5 616 MAD,
-   date prévue J+3 (délai fournisseur), situation du stock dans les notes ;
-4. connecteur redémarré (mémoire vide) : **2 déjà demandées**, aucune 2ᵉ demande. F1/F2 inchangés.
-
+Fichiers ajoutés par l'intégration : `docker-compose.odoo.yml`, `infrastructure/odoo/` (init, vérification, compte
+`odoo-bot`, fournisseurs de démo, exemple de `.env`), `backend/odoo-connector/`, `documentation/odoo/`.
+`scripts/build-all.sh` (fichier commun) n'inclut pas encore le connecteur : à ajouter quand l'équipe aura validé le cadrage.
