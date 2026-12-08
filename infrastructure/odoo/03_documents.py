@@ -32,6 +32,11 @@ company.write({
     "secondary_color": "#1f2937",
 })
 
+# 2b) Les PDF sont rendus par wkhtmltopdf DANS le conteneur, qui recharge styles et logo depuis web.base.url, l'adresse
+#     vue par le navigateur (http://localhost:8070, https://erp.exemple.ma…) : injoignable de l'intérieur, d'où des PDF
+#     sans mise en page (constaté : ConnectionRefusedError avec ODOO_HOST_PORT=8070). report.url = Odoo lui-même.
+env["ir.config_parameter"].sudo().set_param("report.url", "http://localhost:8069")
+
 # 3) En-tête : nom et adresse. Pied de page : toutes les mentions légales sur une ligne, comme sur les factures marocaines.
 #    L'IF n'est pas mis dans le champ « N° TVA » : Odoo l'imprimerait sous le libellé « Tax ID ».
 #    Régénérés seulement quand l'identité est fournie par les variables (sinon : ce qui est saisi dans Odoo reste).
