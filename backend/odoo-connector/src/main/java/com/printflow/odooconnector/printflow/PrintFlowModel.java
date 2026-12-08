@@ -23,9 +23,20 @@ public final class PrintFlowModel {
     /** GET /api/orders/{id} = {order, items, ...}. */
     public record OrderDetail(OrderSummary order, List<OrderLine> items) {}
 
-    /** GET /api/customers/{id} (customer-service CustomerDto). ICE = Moroccan company identifier. */
+    /**
+     * GET /api/customers/{id} (customer-service CustomerDto). ICE = Moroccan company identifier.
+     * billingAddress is not in that JSON: the reader adds it from GET /api/addresses (null when the customer has none).
+     */
     public record Customer(UUID id, String customerCode, String type, String displayName,
-                           String email, String phone, String ice) {}
+                           String email, String phone, String ice, Address billingAddress) {
+
+        public Customer withBillingAddress(Address address) {
+            return new Customer(id, customerCode, type, displayName, email, phone, ice, address);
+        }
+    }
+
+    /** One item of GET /api/addresses?customerId= (customer-service AddressDto); billing = the address to invoice. */
+    public record Address(String label, String street, String postalCode, String city, String country, Boolean billing) {}
 
     /**
      * One item of GET /api/stock-alerts (inventory-service StockView): an active material whose available quantity

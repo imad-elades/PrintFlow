@@ -2,6 +2,7 @@ package com.printflow.odooconnector.invoicing;
 
 import com.printflow.odooconnector.odoo.OdooClient;
 import com.printflow.odooconnector.odoo.OdooException;
+import com.printflow.odooconnector.printflow.PrintFlowModel.Address;
 import com.printflow.odooconnector.printflow.PrintFlowModel.Customer;
 import com.printflow.odooconnector.printflow.PrintFlowModel.OrderDetail;
 import com.printflow.odooconnector.printflow.PrintFlowModel.OrderLine;
@@ -11,8 +12,10 @@ import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 
 import static com.printflow.odooconnector.odoo.OdooValues.money;
 import static com.printflow.odooconnector.odoo.OdooValues.toInt;
@@ -22,9 +25,12 @@ import static com.printflow.odooconnector.odoo.OdooValues.toInt;
  * <ul>
  *   <li>Idempotent: the PrintFlow order number is the invoice's source document (invoice_origin); an order that
  *       already has an invoice in Odoo, in any state (even cancelled by the accountant), is never invoiced again.</li>
- *   <li>The customer is a copy of PrintFlow's master data, found by its PrintFlow code (partner ref) and kept up to date.</li>
+ *   <li>The customer is a copy of PrintFlow's master data, found by its PrintFlow code (partner ref) and kept up to date,
+ *       with its billing address (a legal mention of the invoice).</li>
  *   <li>Moroccan ICE goes to company_registry (l10n_ma); Odoo refuses anything but 15 digits, so an invalid ICE is
  *       left out with a warning instead of blocking the invoice.</li>
+ *   <li>A customer without payment term in Odoo gets the default one (ODOO_PAYMENT_TERM_DAYS), so the due date means
+ *       something; Odoo then applies the customer's term to each invoice. A term chosen by the accountant is kept.</li>
  * </ul>
  */
 @Component
@@ -33,11 +39,14 @@ public class OdooInvoicer {
     private static final String MOVE = "account.move";
     private static final String PARTNER = "res.partner";
     private static final String LANG = "fr_FR";
+    private static final String PAYMENT_TERM = "property_payment_term_id";
+    private static final Set<String> MOROCCO = Set.of("ma", "maroc", "morocco", "المغرب");
 
     private final OdooClient odoo;
     private final InvoicingProperties rules;
     private volatile Integer saleTaxId;
     private volatile Integer moroccoId;
+    private volatile Integer paymentTermId;
 
     public OdooInvoicer(OdooClient odoo, InvoicingProperties rules) {
         this.odoo = odoo;
@@ -115,7 +124,21 @@ public class OdooInvoicer {
         values.put("email", c.email() == null ? false : c.email());
         values.put("phone", c.phone() == null ? false : c.phone());
         values.put("is_company", "BUSINESS".equals(c.type()));
-        values.put("country_id", morocco());
+        Address a = c.billingAddress();
+        if (a == null) {
+            values.put("country_id", morocco());
+            warnings.add("Customer " + c.customerCode() + " has no address in PrintFlow: the invoice shows none (add one in PrintFlow)");
+        } else {
+            values.put("street", a.street() == null ? false : a.street());
+            values.put("zip", a.postalCode() == null ? false : a.postalCode());
+            values.put("city", a.city() == null ? false : a.city());
+            Integer country = country(a.country());
+            if (country != null) {
+                values.put("country_id", country);
+            } else {
+                warnings.add("Country '" + a.country() + "' of customer " + c.customerCode() + " not found in Odoo: left as it is");
+            }
+        }
         if (c.ice() != null && !c.ice().isBlank()) {
             if (c.ice().matches("\\d{15}")) {
                 values.put("company_registry", c.ice());
@@ -124,19 +147,25 @@ public class OdooInvoicer {
             }
         }
 
+        List<String> fields = new ArrayList<>(values.keySet());
+        fields.add(PAYMENT_TERM);
         Object found = odoo.executeKw(PARTNER, "search_read", List.of(List.of(List.of("ref", "=", c.customerCode()))),
-                Map.of("fields", new ArrayList<>(values.keySet()), "limit", 1, "context", Map.of("active_test", false)));
+                Map.of("fields", fields, "limit", 1, "context", Map.of("active_test", false)));
         if (found instanceof List<?> l && !l.isEmpty()) {
             Map<?, ?> current = (Map<?, ?>) l.get(0);
             int id = toInt(current.get("id"));
             Map<String, Object> changed = new HashMap<>();
             values.forEach((k, v) -> { if (!sameValue(current.get(k), v)) changed.put(k, v); });
+            if (!(current.get(PAYMENT_TERM) instanceof List<?> term) || term.isEmpty()) {
+                changed.put(PAYMENT_TERM, paymentTerm());   // only when empty: the accountant's choice wins
+            }
             if (!changed.isEmpty()) {
                 odoo.executeKw(PARTNER, "write", List.of(List.of(id), changed), Map.of());
             }
             return id;
         }
         values.put("lang", LANG);
+        values.put(PAYMENT_TERM, paymentTerm());
         values.put("comment", "Fiche copiée depuis PrintFlow (customer-service), qui en reste le maître : la modifier dans PrintFlow.");
         return toInt(odoo.executeKw(PARTNER, "create", List.of(values), Map.of()));
     }
@@ -171,6 +200,48 @@ public class OdooInvoicer {
         }
         saleTaxId = id;
         return id;
+    }
+
+    /**
+     * Odoo's payment term "100 % N days after the invoice date" (N = ODOO_PAYMENT_TERM_DAYS), found by its rule rather
+     * than by its name (names are translated). Odoo ships 0, 15, 21, 30 and 45 days.
+     */
+    private int paymentTerm() {
+        Integer id = paymentTermId;
+        if (id != null) return id;
+        int days = rules.paymentTermDays();
+        Object rows = odoo.executeKw("account.payment.term.line", "search_read", List.of(List.of(
+                        List.of("value", "=", "percent"), List.of("value_amount", "=", 100),
+                        List.of("delay_type", "=", "days_after"), List.of("nb_days", "=", days))),
+                Map.of("fields", List.of("payment_id")));
+        List<Integer> candidates = new ArrayList<>();
+        if (rows instanceof List<?> l) {
+            for (Object row : l) {
+                if (((Map<?, ?>) row).get("payment_id") instanceof List<?> term && !term.isEmpty()) candidates.add(toInt(term.get(0)));
+            }
+        }
+        if (!candidates.isEmpty()) {
+            // A term made of this single line (not "30 % now, balance at 30 days"); the oldest one if several.
+            Object terms = odoo.executeKw("account.payment.term", "read", List.of(candidates), Map.of("fields", List.of("line_ids")));
+            id = ((List<?>) terms).stream().map(t -> (Map<?, ?>) t)
+                    .filter(t -> t.get("line_ids") instanceof List<?> lines && lines.size() == 1)
+                    .map(t -> toInt(t.get("id"))).min(Integer::compare).orElse(null);
+        }
+        if (id == null) {
+            throw new OdooException("Odoo has no payment term '100 % at " + days + " days': create it (Facturation > Configuration"
+                    + " > Conditions de paiement) or set ODOO_PAYMENT_TERM_DAYS to 0, 15, 21, 30 or 45");
+        }
+        paymentTermId = id;
+        return id;
+    }
+
+    /** PrintFlow stores the country as text ("Maroc"): Morocco directly, other countries by ISO code or name. */
+    private Integer country(String text) {
+        String t = text == null ? "" : text.trim();
+        if (t.isEmpty() || MOROCCO.contains(t.toLowerCase(Locale.ROOT))) return morocco();
+        List<Object> domain = List.of(t.length() == 2 ? List.of("code", "=", t.toUpperCase(Locale.ROOT)) : List.of("name", "=ilike", t));
+        Object ids = odoo.executeKw("res.country", "search", List.of(domain), Map.of("limit", 1, "context", Map.of("lang", LANG)));
+        return ids instanceof List<?> l && !l.isEmpty() ? toInt(l.get(0)) : null;
     }
 
     private int morocco() {

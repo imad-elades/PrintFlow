@@ -96,17 +96,31 @@ class PrintFlowReaderTest {
     }
 
     @Test
-    void customerGivesNameAndIce() {
+    void customerGivesNameIceAndBillingAddress() {
         printflow.expect(requestTo(CUSTOMER + "/api/customers/" + CUSTOMER_ID))
                 .andRespond(withSuccess("""
                     {"id":"%s","customerCode":"C-ATLAS","type":"BUSINESS","displayName":"Atlas Trail & Outdoor SARL",
                      "email":"achats@atlastrail.ma","phone":"+212 524 30 40 50","ice":"002987654000012","active":true}
+                    """.formatted(CUSTOMER_ID), MediaType.APPLICATION_JSON));
+        // Measured shape (customer-service AddressDto); the delivery address comes first, the billing one is flagged.
+        printflow.expect(requestTo(CUSTOMER + "/api/addresses?customerId=" + CUSTOMER_ID + "&size=50"))
+                .andExpect(method(HttpMethod.GET))
+                .andRespond(withSuccess("""
+                    {"content":[
+                      {"id":"a1","customerId":"%1$s","label":"Base Ourika","street":"Km 18 Route de l'Ourika","city":"Marrakech",
+                       "postalCode":"40200","country":"Maroc","billing":false},
+                      {"id":"a2","customerId":"%1$s","label":"Boutique Guéliz","street":"19 Av. Mohammed VI","city":"Marrakech",
+                       "postalCode":"40000","country":"Maroc","billing":true}],
+                     "page":{"size":50,"number":0,"totalElements":2,"totalPages":1}}
                     """.formatted(CUSTOMER_ID), MediaType.APPLICATION_JSON));
 
         var customer = reader.customer(CUSTOMER_ID);
 
         assertThat(customer.customerCode()).isEqualTo("C-ATLAS");
         assertThat(customer.ice()).isEqualTo("002987654000012");
+        assertThat(customer.billingAddress().street()).isEqualTo("19 Av. Mohammed VI");
+        assertThat(customer.billingAddress().postalCode()).isEqualTo("40000");
+        printflow.verify();
     }
 
     @Test

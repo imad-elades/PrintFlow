@@ -51,6 +51,7 @@ public class StatusController {
         s.put("printflowAuthMode", printflow.auth().mode());
         s.put("pricesIncludeTax", invoicing.pricesIncludeTax());
         s.put("autoPost", invoicing.autoPost());
+        s.put("paymentTermDays", invoicing.paymentTermDays());
         s.put("intervalSeconds", intervalMs / 1000);
         s.put("invoicesCreatedSinceStart", scheduler.createdSinceStart());
         s.put("lastRun", scheduler.lastReport());

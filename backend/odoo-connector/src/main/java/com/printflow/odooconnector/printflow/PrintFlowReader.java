@@ -1,5 +1,6 @@
 package com.printflow.odooconnector.printflow;
 
+import com.printflow.odooconnector.printflow.PrintFlowModel.Address;
 import com.printflow.odooconnector.printflow.PrintFlowModel.Customer;
 import com.printflow.odooconnector.printflow.PrintFlowModel.OrderDetail;
 import com.printflow.odooconnector.printflow.PrintFlowModel.OrderSummary;
@@ -20,6 +21,7 @@ public class PrintFlowReader {
 
     static final int PAGE_SIZE = 50;
     private static final ParameterizedTypeReference<Page<OrderSummary>> ORDER_PAGE = new ParameterizedTypeReference<>() {};
+    private static final ParameterizedTypeReference<Page<Address>> ADDRESS_PAGE = new ParameterizedTypeReference<>() {};
 
     private final PrintFlowProperties.Services services;
     private final PrintFlowHttp http;
@@ -50,8 +52,16 @@ public class PrintFlowReader {
         return http.get(services.order() + "/api/orders/" + orderId, ParameterizedTypeReference.forType(OrderDetail.class));
     }
 
-    /** Customer master data owned by PrintFlow (name, e-mail, ICE). */
+    /** Customer master data owned by PrintFlow (name, e-mail, ICE) and its billing address (printed on the invoice). */
     public Customer customer(UUID customerId) {
-        return http.get(services.customer() + "/api/customers/" + customerId, ParameterizedTypeReference.forType(Customer.class));
+        Customer c = http.get(services.customer() + "/api/customers/" + customerId, ParameterizedTypeReference.forType(Customer.class));
+        return c == null ? null : c.withBillingAddress(billingAddress(customerId));
+    }
+
+    /** The address PrintFlow flags as billing, else the customer's most recent one, else null. */
+    Address billingAddress(UUID customerId) {
+        Page<Address> p = http.get(services.customer() + "/api/addresses?customerId=" + customerId + "&size=50", ADDRESS_PAGE);
+        if (p == null || p.content() == null || p.content().isEmpty()) return null;
+        return p.content().stream().filter(a -> Boolean.TRUE.equals(a.billing())).findFirst().orElse(p.content().get(0));
     }
 }

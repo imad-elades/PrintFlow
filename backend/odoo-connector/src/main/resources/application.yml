@@ -24,6 +24,8 @@ odoo:
   invoicing:
     prices-include-tax: ${ODOO_PRICES_INCLUDE_TAX:false}
     auto-post: ${ODOO_AUTO_POST:false}
+    # Default payment term of a customer that has none in Odoo (days after the invoice date; 0 = immediate).
+    payment-term-days: ${ODOO_PAYMENT_TERM_DAYS:30}
   # Flow F3: PrintFlow stock alerts -> draft requests for quotation in Odoo (vendor = Odoo's, CADRAGE §7 Q4).
   # Stock is read with the PrintFlow service account (SERVICE_CLIENT_SECRET). Proposed quantity brings the
   # available stock back to target-factor x threshold; the buyer adjusts the draft before sending it.

@@ -57,13 +57,13 @@ class InvoiceSyncTest {
 
         @Override public Customer customer(UUID id) {
             if (id.equals(BROKEN_CUSTOMER)) throw new PrintFlowException("PrintFlow refused GET /api/customers (HTTP 403)");
-            return new Customer(id, "C", "BUSINESS", "Client", null, null, null);
+            return new Customer(id, "C", "BUSINESS", "Client", null, null, null, null);
         }
     }
 
     /** Fake invoicer: every order it is asked about gets a draft invoice. */
     static OdooInvoicer invoicer() {
-        return new OdooInvoicer(new OdooInvoicerTest.FakeOdoo(), new InvoicingProperties(false, false)) {
+        return new OdooInvoicer(new OdooInvoicerTest.FakeOdoo(), new InvoicingProperties(false, false, 30)) {
             @Override public InvoiceResult invoice(OrderDetail d, Customer c) {
                 return new InvoiceResult(d.order().orderNumber(), InvoiceResult.Status.CREATED, 1, "draft", null, null, null, List.of(), null);
             }

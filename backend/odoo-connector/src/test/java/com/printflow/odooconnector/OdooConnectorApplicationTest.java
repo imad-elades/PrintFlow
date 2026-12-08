@@ -46,6 +46,7 @@ class OdooConnectorApplicationTest {
                 .andExpect(jsonPath("$.printflowAuthMode").value("bot-user"))
                 .andExpect(jsonPath("$.pricesIncludeTax").value(false))
                 .andExpect(jsonPath("$.autoPost").value(false))
+                .andExpect(jsonPath("$.paymentTermDays").value(30))
                 .andExpect(jsonPath("$.purchasing.enabled").value(false))
                 .andExpect(jsonPath("$.purchasing.targetFactor").value(2))
                 .andReturn().getResponse().getContentAsString();
