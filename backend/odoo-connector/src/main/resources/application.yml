@@ -3,6 +3,15 @@ server:
 spring:
   application:
     name: odoo-connector
+  # ODOO_CONNECTOR_API_AUTH=jwt: tokens are checked like in every PrintFlow service (same variables).
+  # Keys are fetched at the first token only: nothing is called at start-up, and nothing at all in "none" mode.
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${KEYCLOAK_ISSUER_URI:http://localhost:9080/realms/PRINTFLOW}
+          jwk-set-uri: ${KEYCLOAK_JWK_SET_URI:http://localhost:9080/realms/PRINTFLOW/protocol/openid-connect/certs}
+          audiences: ${KEYCLOAK_AUDIENCE:printflow-api}
   # Alert mails (ODOO_ALERT_EMAIL) go through the team's SMTP settings, exactly like payment-service.
   mail:
     host: ${SMTP_HOST:localhost}
@@ -30,6 +39,9 @@ management:
       probes:
         enabled: true
       show-components: always
+      # Details (why a flow is down) only with a token of these roles (jwt mode); /status shows them in "none" mode.
+      show-details: when-authorized
+      roles: ROLE_ADMIN,ROLE_MANAGER,ROLE_SERVICE
   health:
     # An SMTP server down must not make the connector look down: the alert mail is a best effort.
     mail:
@@ -43,6 +55,9 @@ http:
   read-timeout: ${HTTP_READ_TIMEOUT:30s}
 # Odoo side (financial ERP). Disabled by default: with ODOO_ENABLED=false nothing is synchronised (CADRAGE P4).
 odoo:
+  # Who may read /status, /invoices, /actuator/prometheus: none (local port only) | jwt (PrintFlow token).
+  api:
+    auth: ${ODOO_CONNECTOR_API_AUTH:none}
   enabled: ${ODOO_ENABLED:false}
   url: ${ODOO_URL:http://localhost:8069}
   db: ${ODOO_DB_NAME:printflow}

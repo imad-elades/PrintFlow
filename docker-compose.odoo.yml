@@ -115,6 +115,12 @@ services:
       SMTP_AUTH: ${SMTP_AUTH:-false}
       SMTP_STARTTLS: ${SMTP_STARTTLS:-false}
       SMTP_FROM: ${SMTP_FROM:-PrintFlow <no-reply@printflow.local>}
+      # Pages du connecteur : none = sans connexion (port local seulement) ; jwt = jeton PrintFlow exigé (rôles
+      # ADMIN/MANAGER pour /status et /invoices, SERVICE en plus pour /actuator/prometheus), comme les services.
+      ODOO_CONNECTOR_API_AUTH: ${ODOO_CONNECTOR_API_AUTH:-none}
+      KEYCLOAK_ISSUER_URI: ${KEYCLOAK_ISSUER_URI:-http://localhost:9080/realms/PRINTFLOW}
+      KEYCLOAK_JWK_SET_URI: http://keycloak:8080/realms/PRINTFLOW/protocol/openid-connect/certs
+      KEYCLOAK_AUDIENCE: printflow-api
       # Côté PrintFlow : adresses internes du réseau Docker de la stack principale.
       ORDER_SERVICE_URL: http://order-service:8083
       CUSTOMER_SERVICE_URL: http://customer-service:8081
@@ -125,8 +131,9 @@ services:
       ODOO_BOT_USER: ${ODOO_BOT_USER:-odoo-bot}
       ODOO_BOT_PASSWORD: ${ODOO_BOT_PASSWORD:-}
       SERVICE_CLIENT_SECRET: ${SERVICE_CLIENT_SECRET:-}   # celui de .env (déjà utilisé par les services PrintFlow)
-    # /status réservé au poste local.
-    ports: ["127.0.0.1:8094:8094"]
+    # Poste local seulement par défaut. Ouvrir plus large (ODOO_CONNECTOR_BIND=0.0.0.0) uniquement avec
+    # ODOO_CONNECTOR_API_AUTH=jwt, et derrière un proxy HTTPS (voir README, « En production »).
+    ports: ["${ODOO_CONNECTOR_BIND:-127.0.0.1}:8094:8094"]
     # « Le processus vit-il ? » seulement : un Odoo en panne se lit dans /actuator/health (composant sync) et /status.
     healthcheck:
       test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://localhost:8094/actuator/health/liveness"]

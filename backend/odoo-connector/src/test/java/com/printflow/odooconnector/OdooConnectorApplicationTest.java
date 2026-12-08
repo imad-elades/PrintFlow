@@ -97,4 +97,11 @@ class OdooConnectorApplicationTest {
                 "printflow_odoo_outstanding_amount", "printflow_odoo_sync_runs_total");
         assertThat(body).doesNotContain("odoo-secret-value", "bot-secret-value");
     }
+
+    @Test
+    void byDefaultThePagesAreOpenForTheLocalOperator() throws Exception {
+        http.perform(get("/status")).andExpect(status().isOk());
+        http.perform(get("/invoices")).andExpect(status().isOk());
+        http.perform(get("/actuator/prometheus")).andExpect(status().isOk());
+    }
 }
