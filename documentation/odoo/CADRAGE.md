@@ -1,8 +1,10 @@
 # PrintFlow × Odoo — Fiche de cadrage
 
-> v1.0 — 2026-12-08 — Haytame (responsable intégration Odoo) · Branche `feature/odoo-connector`
+> v1.1 — 2026-12-08 — Haytame (responsable intégration Odoo) · Branches `feature/odoo-connector` (v1) et `feature/odoo-connector-v1.1`
 >
-> **État : v1 livrée sur la branche** (flux F1, F2, F3 ; factures conformes ; 89 tests ; non-régression prouvée, cf. P6). Les questions du §7 ont reçu
+> **État : v1 livrée sur la branche** (flux F1, F2, F3 ; factures conformes ; non-régression prouvée, cf. P6).
+> **v1.1** (2e PR, par-dessus la v1) : supervision (alertes mail, santé, métriques Prometheus), une cadence par flux
+> (F1/F2 15 s, F3 5 min), connexion Keycloak optionnelle sur les pages du connecteur ; 116 tests. Les questions du §7 ont reçu
 > un **choix par défaut réversible par réglage** ; l'équipe les confirme ou les change pendant la relecture de la PR.
 > Mode d'emploi, variables, vérifications : [README.md](README.md).
 
@@ -52,7 +54,7 @@ Brancher un **ERP financier (Odoo 17 Community)** à PrintFlow pour gérer ce qu
 
 ## 6. Technique
 
-- `odoo-connector` : Spring Boot 3 / Java 21 (comme les autres), port **8094**, synchro périodique (60 s, `ODOO_SYNC_INTERVAL_MS`).
+- `odoo-connector` : Spring Boot 3 / Java 21 (comme les autres), port **8094**, synchro périodique (F1/F2 15 s `ODOO_SYNC_INTERVAL_MS`, F3 5 min `ODOO_PURCHASE_INTERVAL_MS`).
 - Appels Odoo : API officielle **JSON-RPC** + utilisateur technique (mot de passe en local, **clé API** en production ; jamais d'écriture directe dans la base Odoo).
 - **Pas de base propre au connecteur** (décision v1) : Odoo est la mémoire. La correspondance commande → facture est
   dans la facture elle-même (`invoice_origin` = n° de commande), le client par sa référence (`ref` = code client PrintFlow).
@@ -60,6 +62,9 @@ Brancher un **ERP financier (Odoo 17 Community)** à PrintFlow pour gérer ce qu
   file des échecs) ne sera ajoutée que si un besoin réel apparaît.
 - Fiabilité : idempotence (une commande déjà facturée est sautée, même si sa facture est annulée), une commande en échec
   n'arrête pas les autres et est réessayée au passage suivant, endpoints `/actuator/health` et `/status` (dernier passage, échecs).
+- Supervision (v1.1) : après 3 passages en échec de suite, mail d'alerte (SMTP de l'équipe) puis mail « rétabli » ;
+  composant `sync` dans `/actuator/health` ; métriques `/actuator/prometheus`. Pages du connecteur : sans connexion sur
+  `127.0.0.1` (défaut) ou jeton Keycloak + rôles (`ODOO_CONNECTOR_API_AUTH=jwt`), comme les services de l'équipe.
 - `docker-compose.odoo.yml` : `odoo-db` (postgres 16.4) + `odoo` (17.0, port 8069) + `odoo-connector` (profil `connector`).
 
 ## 7. Questions pour l'équipe (choix par défaut appliqués en v1, à confirmer)
@@ -102,7 +107,8 @@ Brancher un **ERP financier (Odoo 17 Community)** à PrintFlow pour gérer ce qu
 
 - **Module Odoo installable « PrintFlow Connector »** : une interface pour les entreprises qui utilisent déjà Odoo (écran Paramètres + tableau de bord des synchros).
 - Écrans « PrintFlow » dans Odoo pour le comptable.
-- Facture électronique DGI (Maroc).
+- Facture électronique DGI (Maroc), avoirs, acomptes.
+- Synchro par événements (broker MQTT de PrintFlow) au lieu des passages.
 - Écriture en retour dans PrintFlow (statut « payée » sur la commande), après accord de l'équipe.
 
 ## 10. Non-régression (P6) — 2026-12-08

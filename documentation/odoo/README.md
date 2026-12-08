@@ -22,7 +22,8 @@ Garanties pour l'équipe : **aucun fichier existant modifié** (la branche ne fa
   customer-service :8081 ── GET client (nom, ICE) ────────┤   odoo-connector :8094     JSON-RPC    odoo :8069 ── odoo-db
   inventory-service :8085 ── GET alertes, réceptions ─────┼──► (Spring Boot, Java 21) ───────────► account, l10n_ma,
   Keycloak :9080 ── jeton odoo-bot / compte de service ───┘    pas de base propre                   purchase, contacts
-                                                               GET /status, /invoices (127.0.0.1)
+                                                               │ GET /status, /invoices, /actuator/health, /actuator/prometheus
+                                                               └► mail d'alerte / « rétabli » (SMTP de l'équipe, Mailpit en dev)
 ```
 
 - Deux projets Docker Compose séparés : `docker-compose.yml` (PrintFlow, projet `printflow`) n'est pas touché ;
@@ -58,6 +59,7 @@ ODOO_ENABLED=true docker compose -f docker-compose.odoo.yml --profile connector 
 # 6. Regarder
 curl -s http://localhost:8094/status
 curl -s http://localhost:8094/invoices
+curl -s http://localhost:8094/actuator/health    # "sync": UP / DOWN
 docker logs -f printflow-odoo-odoo-connector-1
 
 # 7. Démo F3 seulement : des fournisseurs FICTIFS pour les matières en alerte (en vrai, l'acheteur les saisit dans Odoo)
@@ -77,7 +79,8 @@ Toutes dans `.env` (bloc copié depuis `infrastructure/odoo/odoo.env.example`), 
 | `ODOO_ENABLED` | `false` | Interrupteur général du connecteur |
 | `ODOO_PRICES_INCLUDE_TAX` | `false` | Prix PrintFlow HT (Odoo ajoute 20 %) ; `true` = TTC (CADRAGE §7 Q1) |
 | `ODOO_AUTO_POST` | `false` | `false` = factures brouillon, le comptable valide ; `true` = le connecteur valide |
-| `ODOO_SYNC_INTERVAL_MS` | `60000` | Délai entre deux passages (fin d'un passage → début du suivant) |
+| `ODOO_SYNC_INTERVAL_MS` | `15000` | Cadence de F1/F2 en ms (fin d'un passage → début du suivant) |
+| `ODOO_PURCHASE_INTERVAL_MS` | `300000` | Cadence de F3 (5 min : le stock bouge lentement) |
 | `ODOO_PAYMENT_TERM_DAYS` | `30` | Délai de paiement donné à un client qui n'en a pas dans Odoo (0 = comptant ; Odoo fournit 0, 15, 21, 30, 45) |
 | `ODOO_PURCHASE_ENABLED` | `true` | Flux F3 ; `false` le coupe seul |
 | `ODOO_PURCHASE_TARGET_FACTOR` | `2` | Quantité proposée = facteur × seuil − disponible (≥ 1) |
@@ -89,7 +92,12 @@ Toutes dans `.env` (bloc copié depuis `infrastructure/odoo/odoo.env.example`), 
 | `PRINTFLOW_AUTH_MODE` | `bot-user` | Lecture de PrintFlow : `bot-user` ou `service-account` (CADRAGE §7 Q3) |
 | `ODOO_BOT_USER`, `ODOO_BOT_PASSWORD` | `odoo-bot`, à choisir | Compte technique PrintFlow (mode `bot-user`) |
 | `SERVICE_CLIENT_SECRET` | déjà dans `.env` | Compte de service PrintFlow : F3 lit le stock avec lui (obligatoire si F3 actif) |
-| `ODOO_SYNC_INITIAL_DELAY_MS` · `HTTP_CONNECT_TIMEOUT` · `HTTP_READ_TIMEOUT` | `15000` · `5s` · `30s` | Avancé, hors `.env` : 1ᵉʳ passage, délais réseau |
+| `ODOO_ALERT_EMAIL` | vide | Destinataire(s) des mails d'alerte et « rétabli » (virgules) ; vide = journal seulement |
+| `ODOO_ALERT_AFTER_FAILURES` | `3` | Passages en échec de suite avant l'alerte (un redémarrage d'Odoo ne dérange personne) |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_FROM`… | déjà dans `.env` | Les réglages SMTP de l'équipe (comme payment-service) : Mailpit en dev |
+| `ODOO_CONNECTOR_API_AUTH` | `none` | Pages du connecteur : `none` = sans connexion (port local) ; `jwt` = jeton PrintFlow exigé |
+| `ODOO_CONNECTOR_BIND` | `127.0.0.1` | Adresse où le port 8094 est publié ; plus large seulement avec `jwt` + HTTPS |
+| `ODOO_SYNC_INITIAL_DELAY_MS` · `ODOO_ALERT_TIMEZONE` · `HTTP_CONNECT_TIMEOUT` · `HTTP_READ_TIMEOUT` | `15000` · `Africa/Casablanca` · `5s` · `30s` | Avancé, hors `.env` : 1ᵉʳ passage, fuseau des dates des mails, délais réseau |
 
 ## Les trois flux, règle par règle
 
@@ -124,6 +132,7 @@ Toutes dans `.env` (bloc copié depuis `infrastructure/odoo/odoo.env.example`), 
 
 Chaque flux est protégé séparément : PrintFlow ou Odoo injoignable → le passage est noté en erreur, rien ne plante,
 l'autre flux continue, tout est réessayé au passage suivant. Délais réseau : 5 s (connexion), 30 s (réponse).
+Cadences : F1/F2 toutes les **15 s**, F3 toutes les **5 min**, sur un seul fil : deux passages ne parlent jamais à Odoo en même temps.
 
 ## Des factures conformes
 
@@ -146,16 +155,63 @@ dossier de livraison. Les vraies valeurs se recopient depuis les papiers de la s
 
 ```json
 {
-  "enabled": true, "printflowAuthMode": "bot-user", "pricesIncludeTax": false, "autoPost": false, "paymentTermDays": 30, "intervalSeconds": 30,
+  "enabled": true, "printflowAuthMode": "bot-user", "pricesIncludeTax": false, "autoPost": false, "paymentTermDays": 30, "intervalSeconds": 15,
   "lastRun":  { "delivered": 2, "created": 0, "alreadyInvoiced": 2, "failed": 0, "runError": null },
   "payments": { "invoices": 2, "byStatus": { "DRAFT": 1, "PARTIAL": 1, "...": 0 }, "outstandingAmount": 2104.0 },
-  "purchasing": { "enabled": true, "targetFactor": 2,
-                  "lastRun": { "alerts": 2, "rfqCreated": 0, "alreadyRequested": 2, "noSupplier": 0, "failed": 0 } }
+  "purchasing": { "enabled": true, "intervalSeconds": 300, "targetFactor": 2,
+                  "lastRun": { "alerts": 2, "rfqCreated": 0, "alreadyRequested": 2, "noSupplier": 0, "failed": 0 } },
+  "monitoring": { "alertEmail": "exploitation@printflow.local", "alertAfterFailures": 3,
+                  "flows": { "invoices":   { "status": "UP", "consecutiveFailures": 0, "lastSuccessAt": "2026-12-08T11:27:53Z", "lastError": null },
+                             "purchasing": { "status": "UP", "...": "..." } } }
 }
 ```
 
 `GET http://localhost:8094/invoices` : pour chaque commande livrée, `invoiceNumber` (null tant que brouillon), `status`,
 `amountTotal`, `amountResidual`, `dueDate`, plus `odooState` / `odooPaymentState`. Aucun secret, aucun nom de client.
+
+## Supervision
+
+Personne n'a besoin de surveiller `/status` : le connecteur prévient quand la synchro est cassée, et quand elle repart.
+
+- **Un passage est en échec** s'il n'a pas pu démarrer (Odoo, PrintFlow ou Keycloak injoignable) ou si une commande / une
+  matière a échoué. Un avertissement (client sans adresse, matière sans fournisseur) n'est pas un échec.
+- **Après 3 passages en échec de suite** (`ODOO_ALERT_AFTER_FAILURES`), le flux passe `DOWN` : une ligne `ERROR ALERT:` dans
+  le journal et **un mail** à `ODOO_ALERT_EMAIL` (quoi, depuis quand, dernière erreur, que vérifier). Au premier passage
+  réussi : **un mail « RÉTABLI »** (durée de l'incident, ce qui a été rattrapé). Un incident = deux mails, jamais plus ;
+  un mail qui ne part pas ne dérange pas la synchro. Une panne courte (redémarrage d'Odoo) ne prévient personne.
+- Un flux qui **ne tourne plus du tout** (5 cadences sans passage, 5 min minimum) est aussi `DOWN`.
+
+| Où | Ce qu'on y voit | Pour qui |
+|---|---|---|
+| `GET /status` → `monitoring` | Par flux : `UP`, `FAILING` (échecs sous le seuil), `DOWN`, `OFF` ; depuis quand, dernière erreur | Opérateur |
+| `GET /actuator/health` | `sync` : `UP` / `DOWN` (détails avec un jeton ADMIN, MANAGER ou SERVICE en mode `jwt`) | Outil de surveillance (Uptime Kuma…) |
+| `GET /actuator/health/liveness` | Le processus vit-il ? C'est le **healthcheck Docker** : un Odoo en panne ne fait pas redémarrer le connecteur | Docker / Kubernetes |
+| `GET /actuator/prometheus` | Métriques ci-dessous | Prometheus + Grafana |
+
+Métriques (`application="odoo-connector"`, `flow="invoices"` ou `"purchasing"`) :
+
+| Métrique | Sens |
+|---|---|
+| `printflow_odoo_sync_up` | 1 = synchronise, 0 = `DOWN` (alerte levée), NaN = flux coupé |
+| `printflow_odoo_sync_consecutive_failures` | Passages en échec de suite |
+| `printflow_odoo_sync_last_success_seconds` | Heure du dernier passage réussi (temps Unix) : `time() - …` = fraîcheur |
+| `printflow_odoo_sync_runs_total{result="success\|failure"}` · `printflow_odoo_sync_duration_seconds` | Passages et durées |
+| `printflow_odoo_new_invoices_total` · `printflow_odoo_new_rfqs_total` | Factures et demandes de prix créées par le connecteur |
+| `printflow_odoo_outstanding_amount` · `printflow_odoo_invoices{status=…}` | Reste à encaisser (MAD) et factures par état de paiement (F2) |
+
+Exemple de collecte par Prometheus en mode `jwt` (jeton du compte de service ; configuration non testée avec un vrai
+Prometheus, le jeton du compte de service l'a été) :
+
+```yaml
+scrape_configs:
+  - job_name: odoo-connector
+    metrics_path: /actuator/prometheus
+    static_configs: [{ targets: ["odoo-connector:8094"] }]
+    oauth2:
+      client_id: printflow-services
+      client_secret_file: /etc/prometheus/printflow-services.secret
+      token_url: http://keycloak:8080/realms/PRINTFLOW/protocol/openid-connect/token
+```
 
 ## Code du connecteur (`backend/odoo-connector`)
 
@@ -173,12 +229,14 @@ Spring Boot 3.3 / Java 21, même structure que les autres services.
 | `OdooInvoicer`, `InvoiceSync` | F1 : client (adresse, ICE, délai de paiement) + facture, une commande en échec n'arrête pas les autres |
 | `InvoiceStatusReader`, `PaymentStatus`, `PaymentSnapshot` | F2 : une requête par 200 commandes, partagée avec F1 ; traduction des états Odoo ; résumé |
 | `OdooPurchaser`, `Replenishment` | F3 : produit d'achat, fournisseur, demande brouillon par fournisseur, quantité |
-| `SyncScheduler`, `StatusController` | Passages périodiques (délai fixe, jamais deux en même temps) ; `/status`, `/invoices` |
+| `SyncScheduler`, `SyncProperties`, `StatusController` | Passages périodiques, une cadence par flux (délai fixe, jamais deux en même temps) ; `/status`, `/invoices` |
+| `SyncMonitor`, `SyncHealthIndicator`, `AlertMailer` | Supervision : état par flux, seuil d'alerte, métriques, composant `sync` de la santé, mails d'alerte et de retour |
+| `SecurityConfig`, `ApiProperties` | Pages du connecteur : ouvertes (`none`) ou jeton Keycloak + rôles (`jwt`), comme les services de l'équipe |
 
 ## Tests et vérifications
 
 ```sh
-cd backend/odoo-connector && ./mvnw test      # 89 tests, sans réseau : faux Odoo, faux PrintFlow, faux Keycloak, serveur muet
+cd backend/odoo-connector && ./mvnw test      # 116 tests, sans réseau : faux Odoo, faux PrintFlow, faux Keycloak, serveur muet
 ```
 
 **Contre les vrais systèmes locaux** (PrintFlow + Keycloak + Odoo 17) :
@@ -193,6 +251,9 @@ cd backend/odoo-connector && ./mvnw test      # 89 tests, sans réseau : faux Od
 | 08/12 | Installation neuve | Clone propre, projet Docker séparé : init 1 min 25, `verify.py` tout vert, init relancée sans effet ; connecteur : F1 2 factures (4 104 et 6 840), F2 2 `DRAFT`, F3 2 « à définir » puis P00001 |
 | 08/12 | Non-root | Conteneur lancé en utilisateur `connector` (uid 999), mêmes résultats |
 | 08/12 | Factures conformes | 2ᵉ installation neuve (init 1 min 50, `verify.py` tout vert) : clients avec adresse de facturation, ICE et délai 30 jours (échéance 07/01/2027) ; PDF facture et demande de prix avec logo, en-tête et mentions légales |
+| 08/12 | Supervision | Odoo arrêté → 3 passages en échec → `sync` `DOWN`, **mail d'alerte dans Mailpit 49 s après**, conteneur toujours `healthy` ; Odoo relancé → **mail « RÉTABLI » 9 s après**, `sync` `UP`, aucun doublon |
+| 08/12 | Mode `jwt` | Vrais jetons Keycloak : sans jeton 401, `sales` 403, `manager` 200 (`/status`, `/invoices`), compte de service 200 sur les métriques et 403 sur `/status`, jeton falsifié 401 ; synchro inchangée |
+| 08/12 | Clé API Odoo | Clé générée pour `printflow-connector` : `authenticate` et `execute_kw` l'acceptent à la place du mot de passe, une fausse clé est refusée (clé de test supprimée ensuite) |
 
 **Non-régression (CADRAGE P6), 08/12, connecteur actif (passage toutes les 30 s) pendant les tests de l'équipe :**
 
@@ -217,9 +278,48 @@ cd backend/odoo-connector && ./mvnw test      # 89 tests, sans réseau : faux Od
   autorise la création de produits sans ouvrir les réglages comptables). Pas d'administration : la création d'une taxe lui est refusée (vérifié).
 - Côté PrintFlow : `odoo-bot` a `ROLE_SALES` seulement ; F3 utilise le compte de service existant. Le connecteur ne fait que des `GET`.
 - Le conteneur du connecteur ne tourne pas en root. Aucun secret dans le dépôt, les journaux, `/status` ou `/invoices`.
-- `/status` et `/invoices` n'ont **pas d'authentification** : port publié sur `127.0.0.1` uniquement (joignable aussi depuis
-  les réseaux Docker internes). Pour les ouvrir plus largement, les passer d'abord derrière le gateway (JWT).
-- En production : remplacer le mot de passe du connecteur par une **clé API Odoo** (même paramètre côté JSON-RPC).
+- Pages du connecteur, deux modes (`ODOO_CONNECTOR_API_AUTH`) :
+  - `none` (défaut) : pas de connexion, port publié sur `127.0.0.1` uniquement (joignable aussi depuis les réseaux Docker internes) ;
+  - `jwt` : jeton Keycloak PrintFlow vérifié comme dans les services de l'équipe (signature, émetteur, expiration, audience
+    `printflow-api`). `/status` et `/invoices` : `ROLE_ADMIN` ou `ROLE_MANAGER` ; `/actuator/prometheus` : en plus `ROLE_SERVICE` ;
+    `/actuator/health` reste ouvert (sondes), ses détails demandent un rôle ; tout le reste est refusé. Une autre valeur bloque le démarrage.
+- Le mot de passe du connecteur peut être remplacé par une **clé API Odoo** (vérifié, voir « En production »).
+
+## En production
+
+Ce que la démo locale ne fait pas, à faire avant de mettre de vraies factures dedans :
+
+1. **Identité légale réelle** : `ODOO_COMPANY_*` depuis les papiers de la société, puis relancer `odoo-init` ; `verify.py` doit
+   être sans « À FAIRE ».
+2. **HTTPS** : Odoo derrière un proxy (Caddy, nginx, Traefik) avec certificat ; lancer Odoo avec `--proxy-mode` et régler
+   `web.base.url` sur l'adresse publique. Les PDF restent bons (`report.url` pointe déjà vers Odoo lui-même).
+3. **Connecteur** : `ODOO_CONNECTOR_API_AUTH=jwt` **avant** d'ouvrir le port (`ODOO_CONNECTOR_BIND`), et derrière le même proxy HTTPS.
+4. **Clé API Odoo** à la place du mot de passe du connecteur (une clé se révoque sans toucher au compte) ; la mettre dans
+   `ODOO_CONNECTOR_PASSWORD`, rien d'autre ne change. Pour la créer (affichée une seule fois) :
+
+   ```sh
+   docker compose -f docker-compose.odoo.yml exec -T odoo sh -c \
+     'odoo shell --db_host="$HOST" --db_user="$USER" --db_password="$PASSWORD" -d printflow --no-http --log-level=warn' <<'EOF'
+   u = env["res.users"].search([("login", "=", "printflow-connector")])
+   print(env["res.users.apikeys"].with_user(u)._generate(None, "connecteur PrintFlow"))
+   env.cr.commit()
+   EOF
+   ```
+
+   C'est ce que fait le bouton « Nouvelle clé API » des préférences d'Odoo, sans devoir se connecter avec ce compte.
+5. **Alertes** : `ODOO_ALERT_EMAIL` vers une vraie boîte, avec un vrai SMTP (bloc Gmail commenté dans `.env.example`) ;
+   brancher `/actuator/health` sur un outil de surveillance.
+6. **Sauvegardes** : base `odoo-db` (`pg_dump`) **et** volume `odoo-data` (pièces jointes, PDF). Au Maroc, les documents
+   comptables se conservent 10 ans (loi 9-88).
+
+## Prochaines étapes (v2, avec l'équipe)
+
+Elles touchent les fichiers de l'équipe ou demandent ses réponses (CADRAGE §7), donc pas faites seul :
+
+- **Écriture en retour** (CADRAGE §9) : statut « payée » visible dans PrintFlow (champ ou événement chez payment-service).
+- **Facture électronique DGI** quand elle sera obligatoire, **avoirs** (retours, remises), **acomptes** à la commande.
+- **Synchro par événements** (PrintFlow a déjà un broker MQTT) au lieu des passages, si 15 s ne suffisent plus.
+- Ajouter le connecteur à `scripts/build-all.sh` et une route dans le gateway pour `/status` (mode `jwt`).
 
 ## Limites connues de la v1
 
@@ -228,7 +328,8 @@ cd backend/odoo-connector && ./mvnw test      # 89 tests, sans réseau : faux Od
 - Les clients copiés **avant** une modification de leur fiche dans PrintFlow sont mis à jour à leur facture suivante
   (pas de relecture des clients à chaque passage).
 - **HT par hypothèse** (CADRAGE §7 Q1) et **facturation à `DELIVERED`** (Q2) : un réglage ou une ligne à changer selon la réponse de l'équipe.
-- **Synchro par passages** (60 s par défaut), pas par événements : une facture apparaît environ une minute après la livraison au plus.
+- **Synchro par passages** (F1/F2 toutes les 15 s), pas par événements : une facture apparaît une quinzaine de secondes
+  après la livraison, plus la durée du passage.
 - F3 : après une réception **partielle**, si la matière est encore en alerte, une nouvelle demande brouillon est proposée ;
   l'acheteur l'annule si la première suffit (annulation respectée jusqu'à la réception suivante).
 - F3 : seule la 1ʳᵉ ligne fournisseur compte ; dates de validité et prix par palier de quantité ne sont pas évalués.
