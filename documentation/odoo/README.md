@@ -1,4 +1,36 @@
-# PrintFlow × Odoo — mode d'emploi
+<a id="readme-top"></a>
+
+<div align="center">
+
+[![Odoo 17](https://img.shields.io/badge/Odoo-17.0-714B67?style=flat-square&logo=odoo&logoColor=white)](https://www.odoo.com/)
+[![Spring Boot 3.3.5](https://img.shields.io/badge/Spring_Boot-3.3.5-6DB33F?style=flat-square&logo=springboot&logoColor=white)](https://spring.io/projects/spring-boot)
+[![Comptabilité Maroc](https://img.shields.io/badge/Comptabilité-Maroc_l10n__ma_(MAD)-C1272D?style=flat-square)](#)
+
+<h1 align="center">PrintFlow × Odoo 17 — Mode d'emploi</h1>
+
+<p align="center">
+  Connecteur ERP financier (Odoo 17 Community, plan comptable marocain, facturation & achats) sous profil Docker <code>--profile odoo</code>.
+  <br />
+  <a href="../../README.md"><strong>← Retour au README principal</strong></a>
+  ·
+  <a href="CADRAGE.md">Cadrage fonctionnel</a>
+  ·
+  <a href="../../infrastructure/odoo/odoo.env.example">odoo.env.example</a>
+</p>
+
+</div>
+
+<details>
+  <summary><strong>Table des matières rapide</strong></summary>
+  <ol>
+    <li><a href="#en-bref">En bref</a></li>
+    <li><a href="#architecture">Architecture</a></li>
+    <li><a href="#démarrer-de-zéro">Démarrer de zéro</a></li>
+    <li><a href="#variables">Variables</a></li>
+  </ol>
+</details>
+
+---
 
 Odoo 17 Community est l'**ERP financier** de PrintFlow : facture légale, comptabilité, achats fournisseurs.
 PrintFlow reste le MES (atelier, commandes, stock). Le pourquoi, le périmètre et les décisions : [CADRAGE.md](CADRAGE.md).
