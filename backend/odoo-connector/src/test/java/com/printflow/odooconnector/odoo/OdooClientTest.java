@@ -125,4 +125,25 @@ class OdooClientTest {
             .isInstanceOf(OdooException.class)
             .hasMessageContaining("not allowed to create");
     }
+
+    @Test
+    void afterAFailureTheNextCallLogsInAgain() {
+        // Odoo base recreated by init.sh: the remembered uid now points to nothing (answer measured on Odoo 17).
+        expectAuthenticateReturning("6");
+        odoo.expect(requestTo(ODOO + "/jsonrpc"))
+            .andExpect(jsonPath("$.params.args[1]").value(6))
+            .andRespond(withSuccess("""
+                {"jsonrpc":"2.0","id":null,"error":{"code":200,"message":"Odoo Server Error",
+                 "data":{"name":"odoo.exceptions.MissingError","message":"Record does not exist or has been deleted."}}}
+                """, MediaType.APPLICATION_JSON));
+        expectAuthenticateReturning("7");
+        odoo.expect(requestTo(ODOO + "/jsonrpc"))
+            .andExpect(jsonPath("$.params.args[1]").value(7))
+            .andRespond(withSuccess(result("0"), MediaType.APPLICATION_JSON));
+
+        assertThatThrownBy(() -> client.executeKw("res.partner", "search_count", List.of(List.of()), Map.of()))
+            .isInstanceOf(OdooException.class);
+        assertThat(client.executeKw("res.partner", "search_count", List.of(List.of()), Map.of())).isEqualTo(0);
+        odoo.verify();
+    }
 }

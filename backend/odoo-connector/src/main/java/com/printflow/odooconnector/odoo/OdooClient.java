@@ -39,13 +39,22 @@ public class OdooClient {
         return uid;
     }
 
-    /** Calls {@code method} on {@code model} (e.g. res.partner / search_read). Authenticates first if needed. */
+    /**
+     * Calls {@code method} on {@code model} (e.g. res.partner / search_read). Authenticates first if needed.
+     * After any failure the uid is forgotten and the next call logs in again (one extra call): a changed password
+     * (AccessDenied) or a recreated Odoo base (MissingError on res.users) heals without restarting the connector.
+     */
     public Object executeKw(String model, String method, List<?> args, Map<String, ?> kwargs) {
         Integer id = uid;
         if (id == null) {
             id = authenticate();
         }
-        return call("object", "execute_kw", List.of(props.db(), id, props.password(), model, method, args, kwargs));
+        try {
+            return call("object", "execute_kw", List.of(props.db(), id, props.password(), model, method, args, kwargs));
+        } catch (OdooException e) {
+            uid = null;
+            throw e;
+        }
     }
 
     /** One JSON-RPC round trip; turns every failure (network, Odoo error) into an OdooException. */
