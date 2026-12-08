@@ -1,0 +1,3 @@
+# Fins de ligne du wrapper Maven, quel que soit le poste (Windows/Linux) : ./mvnw doit rester exécutable sous Linux/Docker.
+/mvnw      text eol=lf
+*.cmd      text eol=crlf

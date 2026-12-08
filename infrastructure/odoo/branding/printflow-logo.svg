@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="600" height="160" viewBox="0 0 600 160">
+  <!-- Logo des documents Odoo : icône et couleur de l'interface PrintFlow (frontend/web/src/assets/favicon.svg). -->
+  <g transform="translate(8,16) scale(5.333)" fill="none" stroke="#d9480f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="4" y="3" width="16" height="7" rx="1.5"/>
+    <path d="M7 10v4h10v-4"/>
+    <rect x="7" y="14" width="10" height="7" rx="1"/>
+  </g>
+  <text x="150" y="106" font-family="DejaVu Sans" font-weight="bold" font-size="70" letter-spacing="-1" fill="#1f2937">Print<tspan fill="#d9480f">Flow</tspan></text>
+</svg>

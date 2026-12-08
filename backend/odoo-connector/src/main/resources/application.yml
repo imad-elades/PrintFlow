@@ -1,0 +1,55 @@
+server:
+  port: ${SERVER_PORT:8094}
+spring:
+  application:
+    name: odoo-connector
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+# Every outgoing call (Odoo, PrintFlow, Keycloak) gives up after these delays instead of waiting forever.
+http:
+  connect-timeout: ${HTTP_CONNECT_TIMEOUT:5s}
+  read-timeout: ${HTTP_READ_TIMEOUT:30s}
+# Odoo side (financial ERP). Disabled by default: with ODOO_ENABLED=false nothing is synchronised (CADRAGE P4).
+odoo:
+  enabled: ${ODOO_ENABLED:false}
+  url: ${ODOO_URL:http://localhost:8069}
+  db: ${ODOO_DB_NAME:printflow}
+  login: ${ODOO_CONNECTOR_LOGIN:printflow-connector}
+  password: ${ODOO_CONNECTOR_PASSWORD:}
+  # CADRAGE §7 Q1: PrintFlow prices excluding VAT (Odoo adds 20 %) unless set to true.
+  # Drafts by default: the accountant validates (legal number); true = the connector validates itself.
+  invoicing:
+    prices-include-tax: ${ODOO_PRICES_INCLUDE_TAX:false}
+    auto-post: ${ODOO_AUTO_POST:false}
+    # Default payment term of a customer that has none in Odoo (days after the invoice date; 0 = immediate).
+    payment-term-days: ${ODOO_PAYMENT_TERM_DAYS:30}
+  # Flow F3: PrintFlow stock alerts -> draft requests for quotation in Odoo (vendor = Odoo's, CADRAGE §7 Q4).
+  # Stock is read with the PrintFlow service account (SERVICE_CLIENT_SECRET). Proposed quantity brings the
+  # available stock back to target-factor x threshold; the buyer adjusts the draft before sending it.
+  purchasing:
+    enabled: ${ODOO_PURCHASE_ENABLED:true}
+    target-factor: ${ODOO_PURCHASE_TARGET_FACTOR:2}
+  # Runs only when ODOO_ENABLED=true; fixed delay between the end of a run and the start of the next one.
+  sync:
+    initial-delay-ms: ${ODOO_SYNC_INITIAL_DELAY_MS:15000}
+    interval-ms: ${ODOO_SYNC_INTERVAL_MS:60000}
+# PrintFlow side: read-only (GET) on the existing APIs (CADRAGE P3).
+printflow:
+  services:
+    order: ${ORDER_SERVICE_URL:http://localhost:8083}
+    customer: ${CUSTOMER_SERVICE_URL:http://localhost:8081}
+    catalog: ${CATALOG_SERVICE_URL:http://localhost:8082}
+    inventory: ${INVENTORY_SERVICE_URL:http://localhost:8085}
+  # How the connector logs into PrintFlow (CADRAGE §7 Q3):
+  #   bot-user        -> dedicated technical user ODOO_BOT_USER (ROLE_SALES, like twin-site), via client printflow-cli
+  #   service-account -> printflow-services / ROLE_SERVICE, once it may read order details and customers
+  auth:
+    mode: ${PRINTFLOW_AUTH_MODE:bot-user}
+    token-uri: ${KEYCLOAK_TOKEN_URI:http://localhost:9080/realms/PRINTFLOW/protocol/openid-connect/token}
+    client-id: ${PRINTFLOW_AUTH_CLIENT_ID:}
+    client-secret: ${SERVICE_CLIENT_SECRET:}
+    username: ${ODOO_BOT_USER:odoo-bot}
+    password: ${ODOO_BOT_PASSWORD:}
