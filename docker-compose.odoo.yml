@@ -28,7 +28,8 @@ services:
       retries: 20
 
   # One-shot : crée la base, règle la société (Maroc, MAD), installe UNIQUEMENT les modules autorisés
-  # (account, l10n_ma, purchase, contacts — cf. CADRAGE §4) et crée l'utilisateur technique du connecteur.
+  # (account, l10n_ma, purchase, contacts — cf. CADRAGE §4), crée l'utilisateur technique du connecteur
+# et règle les documents (logo, mise en page, mentions légales).
   odoo-init:
     image: odoo:17.0-20260908
     profiles: ["init"]
@@ -40,6 +41,19 @@ services:
       ODOO_ADMIN_PASSWORD: ${ODOO_ADMIN_PASSWORD:?}
       ODOO_CONNECTOR_LOGIN: ${ODOO_CONNECTOR_LOGIN:-printflow-connector}
       ODOO_CONNECTOR_PASSWORD: ${ODOO_CONNECTOR_PASSWORD:?}
+      # Identité légale imprimée sur les factures (03_documents.py) ; vide = rien n'est écrasé dans Odoo.
+      ODOO_COMPANY_STREET: ${ODOO_COMPANY_STREET:-}
+      ODOO_COMPANY_ZIP: ${ODOO_COMPANY_ZIP:-}
+      ODOO_COMPANY_CITY: ${ODOO_COMPANY_CITY:-}
+      ODOO_COMPANY_PHONE: ${ODOO_COMPANY_PHONE:-}
+      ODOO_COMPANY_EMAIL: ${ODOO_COMPANY_EMAIL:-}
+      ODOO_COMPANY_WEBSITE: ${ODOO_COMPANY_WEBSITE:-}
+      ODOO_COMPANY_ICE: ${ODOO_COMPANY_ICE:-}
+      ODOO_COMPANY_IF: ${ODOO_COMPANY_IF:-}
+      ODOO_COMPANY_RC: ${ODOO_COMPANY_RC:-}
+      ODOO_COMPANY_PATENTE: ${ODOO_COMPANY_PATENTE:-}
+      ODOO_COMPANY_CNSS: ${ODOO_COMPANY_CNSS:-}
+      ODOO_COMPANY_CAPITAL: ${ODOO_COMPANY_CAPITAL:-}
     volumes:
       - ./infrastructure/odoo:/init:ro
       - odoo-data:/var/lib/odoo
@@ -85,6 +99,7 @@ services:
       ODOO_CONNECTOR_PASSWORD: ${ODOO_CONNECTOR_PASSWORD:?}
       ODOO_PRICES_INCLUDE_TAX: ${ODOO_PRICES_INCLUDE_TAX:-false}
       ODOO_AUTO_POST: ${ODOO_AUTO_POST:-false}
+      ODOO_PAYMENT_TERM_DAYS: ${ODOO_PAYMENT_TERM_DAYS:-30}
       ODOO_SYNC_INTERVAL_MS: ${ODOO_SYNC_INTERVAL_MS:-60000}
       # Flux F3 (alertes stock -> demandes de prix brouillon) : stock lu avec le compte de service PrintFlow.
       ODOO_PURCHASE_ENABLED: ${ODOO_PURCHASE_ENABLED:-true}

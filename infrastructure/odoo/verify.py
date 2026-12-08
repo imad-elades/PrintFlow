@@ -34,6 +34,10 @@ def main():
         ok &= bool(cond)
         print(f"  [{'OK' if cond else 'KO'}] {label}{(' — ' + detail) if detail else ''}")
 
+    def advise(label, cond, detail=""):
+        """Ne fait pas échouer la vérification : à compléter avant d'émettre de vraies factures."""
+        print(f"  [{'OK' if cond else 'À FAIRE'}] {label}{(' — ' + detail) if detail else ''}")
+
     uid = rpc(url, "common", "authenticate", db, login, pwd, {})
     check("authentification utilisateur technique", uid, f"uid={uid}")
     call = lambda model, method, *a, **kw: rpc(url, "object", "execute_kw", db, uid, pwd, model, method, list(a), kw)
@@ -44,6 +48,22 @@ def main():
     check("devise MAD", c["currency_id"][1] == "MAD")
     tax = call("account.tax", "read", [c["account_sale_tax_id"][0]], fields=["amount", "type_tax_use"])[0]
     check("TVA vente par défaut 20 %", tax["amount"] == 20.0 and tax["type_tax_use"] == "sale")
+
+    # Délai de paiement par défaut du connecteur : une condition « 100 % à N jours » doit exister dans Odoo.
+    days = int(os.getenv("ODOO_PAYMENT_TERM_DAYS", "30"))
+    terms = call("account.payment.term.line", "search_read", [["value", "=", "percent"], ["value_amount", "=", 100],
+                 ["delay_type", "=", "days_after"], ["nb_days", "=", days]], fields=["payment_id"])
+    check(f"condition de paiement « {days} jours » disponible (ODOO_PAYMENT_TERM_DAYS)", terms,
+          terms[0]["payment_id"][1] if terms else "à créer dans Facturation > Configuration > Conditions de paiement")
+
+    # Documents : logo et mise en page posés par l'init ; mentions légales à fournir (ODOO_COMPANY_* ou saisie dans Odoo).
+    d = call("res.company", "read", [comp[0]], fields=["logo", "external_report_layout_id", "street", "company_registry", "report_footer"])[0]
+    check("documents : logo et mise en page", d["logo"] and d["external_report_layout_id"])
+    footer = d["report_footer"] or ""
+    missing = [k for k, v in (("adresse", d["street"]), ("ICE", d["company_registry"]),
+                              ("IF", " IF " in footer), ("RC", "RC " in footer)) if not v]
+    advise("mentions légales sur les factures (adresse, ICE, IF, RC)", not missing,
+           "manque : " + ", ".join(missing) + " (ODOO_COMPANY_* dans .env, puis relancer odoo-init)" if missing else "")
 
     mods = {m["name"]: m["state"] for m in call("ir.module.module", "search_read", [["name", "in", ALLOWED + FORBIDDEN]], fields=["name", "state"])}
     for m in ALLOWED:
