@@ -3,17 +3,61 @@ server:
 spring:
   application:
     name: odoo-connector
+  # ODOO_CONNECTOR_API_AUTH=jwt: tokens are checked like in every PrintFlow service (same variables).
+  # Keys are fetched at the first token only: nothing is called at start-up, and nothing at all in "none" mode.
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${KEYCLOAK_ISSUER_URI:http://localhost:9080/realms/PRINTFLOW}
+          jwk-set-uri: ${KEYCLOAK_JWK_SET_URI:http://localhost:9080/realms/PRINTFLOW/protocol/openid-connect/certs}
+          audiences: ${KEYCLOAK_AUDIENCE:printflow-api}
+  # Alert mails (ODOO_ALERT_EMAIL) go through the team's SMTP settings, exactly like payment-service.
+  mail:
+    host: ${SMTP_HOST:localhost}
+    port: ${SMTP_PORT:1025}
+    username: ${SMTP_USER:}
+    password: ${SMTP_PASSWORD:}
+    properties:
+      mail:
+        smtp:
+          auth: ${SMTP_AUTH:false}
+          starttls:
+            enable: ${SMTP_STARTTLS:false}
+            required: ${SMTP_STARTTLS:false}
+          connectiontimeout: 5000
+          timeout: 5000
+          writetimeout: 5000
 management:
   endpoints:
     web:
       exposure:
-        include: health,info
+        include: health,info,prometheus
+  endpoint:
+    health:
+      # /actuator/health/liveness (is the process alive: Docker healthcheck) stays apart from "sync" (is Odoo fed).
+      probes:
+        enabled: true
+      show-components: always
+      # Details (why a flow is down) only with a token of these roles (jwt mode); /status shows them in "none" mode.
+      show-details: when-authorized
+      roles: ROLE_ADMIN,ROLE_MANAGER,ROLE_SERVICE
+  health:
+    # An SMTP server down must not make the connector look down: the alert mail is a best effort.
+    mail:
+      enabled: false
+  metrics:
+    tags:
+      application: odoo-connector
 # Every outgoing call (Odoo, PrintFlow, Keycloak) gives up after these delays instead of waiting forever.
 http:
   connect-timeout: ${HTTP_CONNECT_TIMEOUT:5s}
   read-timeout: ${HTTP_READ_TIMEOUT:30s}
 # Odoo side (financial ERP). Disabled by default: with ODOO_ENABLED=false nothing is synchronised (CADRAGE P4).
 odoo:
+  # Who may read /status, /invoices, /actuator/prometheus: none (local port only) | jwt (PrintFlow token).
+  api:
+    auth: ${ODOO_CONNECTOR_API_AUTH:none}
   enabled: ${ODOO_ENABLED:false}
   url: ${ODOO_URL:http://localhost:8069}
   db: ${ODOO_DB_NAME:printflow}
@@ -33,9 +77,18 @@ odoo:
     enabled: ${ODOO_PURCHASE_ENABLED:true}
     target-factor: ${ODOO_PURCHASE_TARGET_FACTOR:2}
   # Runs only when ODOO_ENABLED=true; fixed delay between the end of a run and the start of the next one.
+  # F1/F2 often (what users wait for), F3 less often (stock alerts move slowly).
   sync:
     initial-delay-ms: ${ODOO_SYNC_INITIAL_DELAY_MS:15000}
-    interval-ms: ${ODOO_SYNC_INTERVAL_MS:60000}
+    interval-ms: ${ODOO_SYNC_INTERVAL_MS:15000}
+    purchase-interval-ms: ${ODOO_PURCHASE_INTERVAL_MS:300000}
+  # Supervision: after-failures failed runs in a row -> flow DOWN, one alert mail, then one when it recovers.
+  # Empty email = alerts in the logs only (level ERROR, "ALERT:").
+  alert:
+    email: ${ODOO_ALERT_EMAIL:}
+    after-failures: ${ODOO_ALERT_AFTER_FAILURES:3}
+    from: ${SMTP_FROM:PrintFlow <no-reply@printflow.local>}
+    zone: ${ODOO_ALERT_TIMEZONE:Africa/Casablanca}
 # PrintFlow side: read-only (GET) on the existing APIs (CADRAGE P3).
 printflow:
   services:

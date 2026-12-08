@@ -151,6 +151,62 @@ class SyncSchedulerTest {
     }
 
     @Test
+    void everyFinishedRunIsHandedToTheSupervisionEvenAFailedOne() {
+        var seen = new java.util.ArrayList<String>();
+        SyncListener listener = new SyncListener() {
+            @Override public void invoicesRun(SyncReport report, com.printflow.odooconnector.payment.PaymentSnapshot payments) {
+                seen.add("F1 " + (report.runError() == null ? "ok" : report.runError()) + (payments == null ? " no-view" : " view"));
+            }
+            @Override public void purchasesRun(com.printflow.odooconnector.purchasing.PurchaseReport report) {
+                seen.add("F3 " + (report.runError() == null ? "ok" : report.runError()));
+            }
+        };
+        var scheduler = new SyncScheduler(ON, sync(() -> { throw new PrintFlowException("PrintFlow unreachable"); }), PURCHASING_ON,
+                NO_ALERT, listener);
+
+        scheduler.tick();
+
+        assertThat(seen).containsExactly("F1 PrintFlow unreachable no-view", "F3 ok");
+    }
+
+    @Test
+    void aBrokenSupervisionNeverStopsTheSync() {
+        SyncListener broken = new SyncListener() {
+            @Override public void invoicesRun(SyncReport r, com.printflow.odooconnector.payment.PaymentSnapshot p) { throw new IllegalStateException("bug"); }
+            @Override public void purchasesRun(com.printflow.odooconnector.purchasing.PurchaseReport r) { throw new IllegalStateException("bug"); }
+        };
+        var scheduler = new SyncScheduler(ON, sync(List::of), PURCHASING_ON, NO_ALERT, broken);
+
+        scheduler.tick();   // must not throw
+
+        assertThat(scheduler.lastReport().runError()).isNull();
+        assertThat(scheduler.lastPurchases().runError()).isNull();
+    }
+
+    @Test
+    void eachFlowHasItsOwnTick() {
+        var invoiceRuns = new AtomicInteger();
+        var purchaseRuns = new AtomicInteger();
+        var scheduler = new SyncScheduler(ON, sync(() -> { invoiceRuns.incrementAndGet(); return List.of(); }), PURCHASING_ON,
+                purchases(() -> { purchaseRuns.incrementAndGet(); return List.of(); }));
+
+        scheduler.tickInvoices();
+        scheduler.tickInvoices();
+        scheduler.tickPurchasing();
+
+        assertThat(invoiceRuns).hasValue(2);
+        assertThat(purchaseRuns).hasValue(1);
+    }
+
+    @Test
+    void cadencesAreCheckedAtStartup() {
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> new SyncProperties(15000, 500, 300000))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("ODOO_SYNC_INTERVAL_MS");
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> new SyncProperties(15000, 15000, 0))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("ODOO_PURCHASE_INTERVAL_MS");
+    }
+
+    @Test
     void aRunThatCannotStartIsRecordedNotThrown() {
         var scheduler = scheduler(ON, sync(() -> { throw new PrintFlowException("PrintFlow unreachable: GET /api/orders"); }));
 

@@ -100,10 +100,27 @@ services:
       ODOO_PRICES_INCLUDE_TAX: ${ODOO_PRICES_INCLUDE_TAX:-false}
       ODOO_AUTO_POST: ${ODOO_AUTO_POST:-false}
       ODOO_PAYMENT_TERM_DAYS: ${ODOO_PAYMENT_TERM_DAYS:-30}
-      ODOO_SYNC_INTERVAL_MS: ${ODOO_SYNC_INTERVAL_MS:-60000}
+      ODOO_SYNC_INTERVAL_MS: ${ODOO_SYNC_INTERVAL_MS:-15000}
       # Flux F3 (alertes stock -> demandes de prix brouillon) : stock lu avec le compte de service PrintFlow.
       ODOO_PURCHASE_ENABLED: ${ODOO_PURCHASE_ENABLED:-true}
       ODOO_PURCHASE_TARGET_FACTOR: ${ODOO_PURCHASE_TARGET_FACTOR:-2}
+      ODOO_PURCHASE_INTERVAL_MS: ${ODOO_PURCHASE_INTERVAL_MS:-300000}
+      # Supervision : alerte par mail après N passages en échec (vide = journal seulement), via le SMTP de l'équipe.
+      ODOO_ALERT_EMAIL: ${ODOO_ALERT_EMAIL:-}
+      ODOO_ALERT_AFTER_FAILURES: ${ODOO_ALERT_AFTER_FAILURES:-3}
+      SMTP_HOST: ${SMTP_HOST:-mailpit}
+      SMTP_PORT: ${SMTP_PORT:-1025}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_AUTH: ${SMTP_AUTH:-false}
+      SMTP_STARTTLS: ${SMTP_STARTTLS:-false}
+      SMTP_FROM: ${SMTP_FROM:-PrintFlow <no-reply@printflow.local>}
+      # Pages du connecteur : none = sans connexion (port local seulement) ; jwt = jeton PrintFlow exigé (rôles
+      # ADMIN/MANAGER pour /status et /invoices, SERVICE en plus pour /actuator/prometheus), comme les services.
+      ODOO_CONNECTOR_API_AUTH: ${ODOO_CONNECTOR_API_AUTH:-none}
+      KEYCLOAK_ISSUER_URI: ${KEYCLOAK_ISSUER_URI:-http://localhost:9080/realms/PRINTFLOW}
+      KEYCLOAK_JWK_SET_URI: http://keycloak:8080/realms/PRINTFLOW/protocol/openid-connect/certs
+      KEYCLOAK_AUDIENCE: printflow-api
       # Côté PrintFlow : adresses internes du réseau Docker de la stack principale.
       ORDER_SERVICE_URL: http://order-service:8083
       CUSTOMER_SERVICE_URL: http://customer-service:8081
@@ -114,8 +131,16 @@ services:
       ODOO_BOT_USER: ${ODOO_BOT_USER:-odoo-bot}
       ODOO_BOT_PASSWORD: ${ODOO_BOT_PASSWORD:-}
       SERVICE_CLIENT_SECRET: ${SERVICE_CLIENT_SECRET:-}   # celui de .env (déjà utilisé par les services PrintFlow)
-    # /status réservé au poste local.
-    ports: ["127.0.0.1:8094:8094"]
+    # Poste local seulement par défaut. Ouvrir plus large (ODOO_CONNECTOR_BIND=0.0.0.0) uniquement avec
+    # ODOO_CONNECTOR_API_AUTH=jwt, et derrière un proxy HTTPS (voir README, « En production »).
+    ports: ["${ODOO_CONNECTOR_BIND:-127.0.0.1}:8094:8094"]
+    # « Le processus vit-il ? » seulement : un Odoo en panne se lit dans /actuator/health (composant sync) et /status.
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://localhost:8094/actuator/health/liveness"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
     networks: [default, printflow]
     depends_on:
       odoo: { condition: service_healthy }

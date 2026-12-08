@@ -3,6 +3,7 @@ package com.printflow.odooconnector;
 import com.printflow.odooconnector.odoo.OdooProperties;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.actuate.observability.AutoConfigureObservability;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.web.servlet.MockMvc;
@@ -15,6 +16,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @SpringBootTest(properties = {"ODOO_CONNECTOR_PASSWORD=odoo-secret-value", "ODOO_BOT_PASSWORD=bot-secret-value"})
 @AutoConfigureMockMvc
+@AutoConfigureObservability   // metrics export (Prometheus) is off by default in tests
 class OdooConnectorApplicationTest {
 
     @Autowired OdooProperties odoo;
@@ -60,5 +62,46 @@ class OdooConnectorApplicationTest {
                 .andExpect(jsonPath("$.readAt").doesNotExist())
                 .andExpect(jsonPath("$.invoices").isEmpty());
         http.perform(get("/status")).andExpect(jsonPath("$.payments").doesNotExist());
+    }
+
+    @Test
+    void statusTellsHowTheFlowsAreSupervised() throws Exception {
+        http.perform(get("/status"))
+                .andExpect(jsonPath("$.intervalSeconds").value(15))
+                .andExpect(jsonPath("$.purchasing.intervalSeconds").value(300))
+                .andExpect(jsonPath("$.monitoring.alertAfterFailures").value(3))
+                .andExpect(jsonPath("$.monitoring.alertEmail").doesNotExist())
+                .andExpect(jsonPath("$.monitoring.flows.invoices.status").value("OFF"))
+                .andExpect(jsonPath("$.monitoring.flows.purchasing.status").value("OFF"));
+    }
+
+    @Test
+    void healthShowsTheSyncAndLivenessStaysApart() throws Exception {
+        http.perform(get("/actuator/health"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("UP"))
+                .andExpect(jsonPath("$.components.sync.status").value("UP"))
+                .andExpect(jsonPath("$.components.mail").doesNotExist());
+        http.perform(get("/actuator/health/liveness"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("UP"));
+    }
+
+    @Test
+    void prometheusExposesTheSyncMetrics() throws Exception {
+        String body = http.perform(get("/actuator/prometheus"))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        assertThat(body).contains("printflow_odoo_sync_up{application=\"odoo-connector\",flow=\"invoices\"}",
+                "printflow_odoo_new_invoices_total", "printflow_odoo_new_rfqs_total", "printflow_odoo_sync_last_success_seconds",
+                "printflow_odoo_outstanding_amount", "printflow_odoo_sync_runs_total");
+        assertThat(body).doesNotContain("odoo-secret-value", "bot-secret-value");
+    }
+
+    @Test
+    void byDefaultThePagesAreOpenForTheLocalOperator() throws Exception {
+        http.perform(get("/status")).andExpect(status().isOk());
+        http.perform(get("/invoices")).andExpect(status().isOk());
+        http.perform(get("/actuator/prometheus")).andExpect(status().isOk());
     }
 }
