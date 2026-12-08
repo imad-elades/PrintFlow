@@ -18,9 +18,9 @@ Brancher un **ERP financier (Odoo 17 Community)** à PrintFlow pour gérer ce qu
 | # | Principe | Concrètement |
 |---|---|---|
 | P1 | **ISA-95** | PrintFlow = MES (niveau 3, atelier). Odoo = ERP financier (niveau 4, argent). |
-| P2 | **Zéro modification de l'existant** | Ajout uniquement : `backend/odoo-connector/`, `docker-compose.odoo.yml`, `infrastructure/odoo/`, `documentation/odoo/`. Aucun service, ni `docker-compose.yml`, ni `init-databases.sh` modifié (`git diff --diff-filter=M origin/main...` est vide). |
+| P2 | **Zéro modification de l'existant** | Ajouts : `backend/odoo-connector/`, `infrastructure/odoo/`, `documentation/odoo/`. Aucun service de l'équipe ni `init-databases.sh` modifié. Seul fichier commun touché, avec l'accord de l'équipe (08/12) : `docker-compose.yml`, où Odoo a rejoint le fichier unique sous le profil `odoo` (la configuration des services de l'équipe est identique, vérifié avec `docker compose config`). |
 | P3 | **Lecture seule sur PrintFlow** | Le connecteur ne fait que des `GET` sur les API existantes (même modèle que `SourceWatcher` de notification-service). |
-| P4 | **Désactivé par défaut** | `ODOO_ENABLED=false`. Sans le 2ᵉ fichier compose, Odoo n'existe pas. |
+| P4 | **Désactivé par défaut** | `ODOO_ENABLED=false`. Sans le profil `odoo`, Odoo ne démarre pas. |
 | P5 | **Un seul point de contact** | Seul `odoo-connector` parle à Odoo (couche anti-corruption). |
 | P6 | **Non-régression prouvée** | `business_rules_test.py`, `payment_test.py`, `e2e_scenario.py` lancés sans puis avec le connecteur actif : **mêmes résultats ligne par ligne** (détail au §10). |
 
@@ -65,7 +65,7 @@ Brancher un **ERP financier (Odoo 17 Community)** à PrintFlow pour gérer ce qu
 - Supervision (v1.1) : après 3 passages en échec de suite, mail d'alerte (SMTP de l'équipe) puis mail « rétabli » ;
   composant `sync` dans `/actuator/health` ; métriques `/actuator/prometheus`. Pages du connecteur : sans connexion sur
   `127.0.0.1` (défaut) ou jeton Keycloak + rôles (`ODOO_CONNECTOR_API_AUTH=jwt`), comme les services de l'équipe.
-- `docker-compose.odoo.yml` : `odoo-db` (postgres 16.4) + `odoo` (17.0, port 8069) + `odoo-connector` (profil `connector`).
+- `docker-compose.yml`, profil `odoo` : `odoo-db` (postgres 16.4) + `odoo` (17.0, port 8069) + `odoo-connector` ; profil `odoo-init` : `odoo-init` (one-shot).
 
 ## 7. Questions pour l'équipe (choix par défaut appliqués en v1, à confirmer)
 

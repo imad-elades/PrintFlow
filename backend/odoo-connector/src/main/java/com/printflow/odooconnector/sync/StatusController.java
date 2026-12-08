@@ -15,7 +15,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Local operator view, no secret ever shown. No login: the port is bound to 127.0.0.1 in docker-compose.odoo.yml;
+ * Local operator view, no secret ever shown. No login: the port is bound to 127.0.0.1 in docker-compose.yml;
  * to open it wider, put it behind the gateway (JWT) first.
  * <ul>
  *   <li>GET /status: is the connector on, with which rules, what did the last run do, payment summary (F2),

@@ -26,9 +26,10 @@ Garanties pour l'équipe : **aucun fichier existant modifié** (la branche ne fa
                                                                └► mail d'alerte / « rétabli » (SMTP de l'équipe, Mailpit en dev)
 ```
 
-- Deux projets Docker Compose séparés : `docker-compose.yml` (PrintFlow, projet `printflow`) n'est pas touché ;
-  `docker-compose.odoo.yml` (projet `printflow-odoo`) a sa propre base Postgres et ses volumes.
-- Le connecteur rejoint le réseau `printflow_default` (externe, jamais créé ni modifié) pour joindre les services par leur nom.
+- **Un seul fichier** `docker-compose.yml` : Odoo y est sous le **profil `odoo`**, éteint par défaut. Sans ce profil, rien
+  ne change pour l'équipe (`docker compose --profile apps up -d` est identique à avant). Odoo a sa propre base Postgres
+  (`odoo-db`) et ses volumes : la base PrintFlow n'est jamais touchée.
+- Tous les conteneurs sont sur le même réseau : le connecteur joint les services PrintFlow par leur nom.
 - **Pas de base propre au connecteur** : Odoo est la mémoire. Commande → facture par `invoice_origin` (= n° de commande),
   client par `ref` (= code client PrintFlow), matière par la référence produit (= SKU). Effacer le connecteur ne perd rien.
 
@@ -41,12 +42,11 @@ Prérequis : la stack PrintFlow tourne (voir le README principal), JDK 21 pour c
 #    et renseigner l'identité légale de la société (ODOO_COMPANY_* : adresse, ICE, IF, RC, TP, CNSS)
 cat infrastructure/odoo/odoo.env.example >> .env
 
-# 2. Base Odoo + initialisation (relançable sans risque ; ~2 min sur une base neuve)
-docker compose -f docker-compose.odoo.yml up -d odoo-db
-docker compose -f docker-compose.odoo.yml --profile init run --rm odoo-init
+# 2. Base Odoo + initialisation (démarre odoo-db ; relançable sans risque ; ~2 min sur une base neuve)
+docker compose --profile odoo-init run --rm odoo-init
 
 # 3. Odoo, puis contrôle par l'API
-docker compose -f docker-compose.odoo.yml up -d odoo        # http://localhost:8069  (admin / ODOO_ADMIN_PASSWORD)
+docker compose --profile odoo up -d odoo                  # http://localhost:8069  (admin / ODOO_ADMIN_PASSWORD)
 python3 infrastructure/odoo/verify.py                     # doit finir par « TOUT EST OK »
 
 # 4. Compte technique PrintFlow du connecteur (Keycloak démarré ; idempotent)
@@ -54,13 +54,13 @@ python3 infrastructure/odoo/provision_printflow_bot.py
 
 # 5. Construire et lancer le connecteur (ODOO_ENABLED=true ici, .env garde false)
 (cd backend/odoo-connector && ./mvnw -q package -DskipTests)
-ODOO_ENABLED=true docker compose -f docker-compose.odoo.yml --profile connector up -d --build odoo-connector
+ODOO_ENABLED=true docker compose --profile odoo up -d --build odoo-connector
 
 # 6. Regarder
 curl -s http://localhost:8094/status
 curl -s http://localhost:8094/invoices
 curl -s http://localhost:8094/actuator/health    # "sync": UP / DOWN
-docker logs -f printflow-odoo-odoo-connector-1
+docker compose logs -f odoo-connector
 
 # 7. Démo F3 seulement : des fournisseurs FICTIFS pour les matières en alerte (en vrai, l'acheteur les saisit dans Odoo)
 python3 infrastructure/odoo/demo_suppliers.py
@@ -311,7 +311,7 @@ Ce que la démo locale ne fait pas, à faire avant de mettre de vraies factures 
    `ODOO_CONNECTOR_PASSWORD`, rien d'autre ne change. Pour la créer (affichée une seule fois) :
 
    ```sh
-   docker compose -f docker-compose.odoo.yml exec -T odoo sh -c \
+   docker compose exec -T odoo sh -c \
      'odoo shell --db_host="$HOST" --db_user="$USER" --db_password="$PASSWORD" -d printflow --no-http --log-level=warn' <<'EOF'
    u = env["res.users"].search([("login", "=", "printflow-connector")])
    print(env["res.users.apikeys"].with_user(u)._generate(None, "connecteur PrintFlow"))
@@ -372,11 +372,26 @@ Elles touchent les fichiers de l'équipe ou demandent ses réponses (CADRAGE §7
 ## Arrêter, effacer
 
 ```sh
-docker compose -f docker-compose.odoo.yml --profile connector stop    # connecteur + Odoo ; PrintFlow continue
-docker compose -f docker-compose.odoo.yml --profile connector down    # supprime les conteneurs, garde les données
-docker compose -f docker-compose.odoo.yml --profile connector down -v # EFFACE la base Odoo (factures, achats) : irréversible
+docker compose stop odoo-connector odoo odoo-db         # connecteur + Odoo ; PrintFlow continue
+docker compose rm -f odoo-connector odoo odoo-db        # supprime les conteneurs, garde les données
+docker volume rm printflow_odoo-db-data printflow_odoo-data   # EFFACE la base Odoo (factures, achats) : irréversible
 ```
 
-Fichiers ajoutés par l'intégration : `docker-compose.odoo.yml`, `infrastructure/odoo/` (init, documents et logo, vérification,
+Tout lancer d'un coup (PrintFlow + Odoo + connecteur) : `docker compose --profile apps --profile odoo up -d`.
+
+**Déjà utilisé l'ancien fichier `docker-compose.odoo.yml` ?** Ses conteneurs et volumes portaient le préfixe `printflow-odoo`.
+Pour garder la base Odoo existante, une seule fois, avant le premier `--profile odoo up` :
+
+```sh
+docker compose -p printflow-odoo down                   # anciens conteneurs (les volumes restent)
+docker compose --profile odoo create odoo-db odoo       # crée les nouveaux volumes (vides), au nom du projet printflow
+for v in odoo-db-data odoo-data; do
+  docker run --rm -v printflow-odoo_$v:/de -v printflow_$v:/vers postgres:16.4 cp -a /de/. /vers/
+done
+docker compose --profile odoo up -d                     # Odoo repart avec ses factures, sans avertissement
+# une fois le nouvel Odoo vérifié : docker volume rm printflow-odoo_odoo-db-data printflow-odoo_odoo-data
+```
+
+Fichiers de l'intégration : les services `odoo-*` de `docker-compose.yml` (profils `odoo`, `odoo-init`), `infrastructure/odoo/` (init, documents et logo, vérification,
 compte `odoo-bot`, fournisseurs de démo, test de bout en bout, exemple de `.env`), `backend/odoo-connector/`, `documentation/odoo/`.
 `scripts/build-all.sh` (fichier commun) n'inclut pas encore le connecteur : à ajouter quand l'équipe aura validé le cadrage.

@@ -3,8 +3,16 @@
 #  - la base n'est créée que si elle n'existe pas ;
 #  - seuls les modules autorisés MANQUANTS sont installés (relancer « -i » sur un module installé recharge ses données) ;
 #  - la finalisation (plan comptable, mot de passe admin, utilisateur technique, documents) est rejouable.
-# Exécuté par le service one-shot `odoo-init` de docker-compose.odoo.yml.
+# Exécuté par le service one-shot `odoo-init` de docker-compose.yml (profil odoo-init).
 set -euo pipefail
+# docker-compose.yml n'exige pas ces variables (sinon `docker compose up` échouerait pour toute l'équipe) : on les vérifie ici.
+for v in PASSWORD ODOO_ADMIN_PASSWORD ODOO_CONNECTOR_PASSWORD; do
+  if [ -z "${!v:-}" ]; then
+    name="$v"; [ "$v" = PASSWORD ] && name=ODOO_DB_PASSWORD
+    echo "ERREUR : $name est vide. Copier le bloc de infrastructure/odoo/odoo.env.example dans .env." >&2
+    exit 1
+  fi
+done
 DB="${ODOO_DB_NAME:-printflow}"
 DBARGS=(--db_host="$HOST" --db_user="$USER" --db_password="$PASSWORD")
 ALLOWED_MODULES="account,l10n_ma,purchase,contacts"   # CADRAGE §4 : jamais mrp, stock, sale, quality, maintenance
