@@ -239,6 +239,18 @@ Spring Boot 3.3 / Java 21, même structure que les autres services.
 cd backend/odoo-connector && ./mvnw test      # 116 tests, sans réseau : faux Odoo, faux PrintFlow, faux Keycloak, serveur muet
 ```
 
+**De bout en bout, à travers les services de toute l'équipe** (stack PrintFlow + Odoo + connecteur actifs, depuis la racine) :
+
+```sh
+python3 infrastructure/odoo/test_sync.py           # ~1 min, 45 vérifications, lecture seule sur Odoo
+python3 infrastructure/odoo/test_sync.py --payer   # + le comptable valide et encaisse la moitié : 48 vérifications
+```
+
+Le script fait vivre une vraie commande, rôle par rôle (magasin, commercial, chef de production, opérateur, qualité),
+jusqu'à `DELIVERED`, puis vérifie la facture dans Odoo : client (ICE, adresse, pays, délai de paiement), HT = total
+PrintFlow, TVA 20 %, TTC, une seule facture ; puis F2 (`DRAFT`, et `PARTIAL` avec `--payer`). Données marquées
+`[TEST-ODOO …]`, relançable. `--payer` attribue un vrai numéro de facture : à réserver à une base de test ou de démo.
+
 **Contre les vrais systèmes locaux** (PrintFlow + Keycloak + Odoo 17) :
 
 | Date | Vérification | Résultat |
@@ -253,6 +265,7 @@ cd backend/odoo-connector && ./mvnw test      # 116 tests, sans réseau : faux O
 | 08/12 | Factures conformes | 2ᵉ installation neuve (init 1 min 50, `verify.py` tout vert) : clients avec adresse de facturation, ICE et délai 30 jours (échéance 07/01/2027) ; PDF facture et demande de prix avec logo, en-tête et mentions légales |
 | 08/12 | Supervision | Odoo arrêté → 3 passages en échec → `sync` `DOWN`, **mail d'alerte dans Mailpit 49 s après**, conteneur toujours `healthy` ; Odoo relancé → **mail « RÉTABLI » 9 s après**, `sync` `UP`, aucun doublon |
 | 08/12 | Mode `jwt` | Vrais jetons Keycloak : sans jeton 401, `sales` 403, `manager` 200 (`/status`, `/invoices`), compte de service 200 sur les métriques et 403 sur `/status`, jeton falsifié 401 ; synchro inchangée |
+| 08/12 | Bout en bout sur le `main` du jour | `main` du 08/12 (web, mobile, Power BI) fusionné avec la v1.1 sans conflit ; `test_sync.py` **45/45** (facture 16 s après la livraison), `--payer` **48/48** (`PARTIAL` vu par F2 en 4 s) ; tests de l'équipe identiques (98/103, 21/22) ; bases restaurées ensuite |
 | 08/12 | Clé API Odoo | Clé générée pour `printflow-connector` : `authenticate` et `execute_kw` l'acceptent à la place du mot de passe, une fausse clé est refusée (clé de test supprimée ensuite) |
 
 **Non-régression (CADRAGE P6), 08/12, connecteur actif (passage toutes les 30 s) pendant les tests de l'équipe :**
@@ -365,5 +378,5 @@ docker compose -f docker-compose.odoo.yml --profile connector down -v # EFFACE l
 ```
 
 Fichiers ajoutés par l'intégration : `docker-compose.odoo.yml`, `infrastructure/odoo/` (init, documents et logo, vérification,
-compte `odoo-bot`, fournisseurs de démo, exemple de `.env`), `backend/odoo-connector/`, `documentation/odoo/`.
+compte `odoo-bot`, fournisseurs de démo, test de bout en bout, exemple de `.env`), `backend/odoo-connector/`, `documentation/odoo/`.
 `scripts/build-all.sh` (fichier commun) n'inclut pas encore le connecteur : à ajouter quand l'équipe aura validé le cadrage.
