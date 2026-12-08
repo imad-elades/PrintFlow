@@ -3,11 +3,40 @@ server:
 spring:
   application:
     name: odoo-connector
+  # Alert mails (ODOO_ALERT_EMAIL) go through the team's SMTP settings, exactly like payment-service.
+  mail:
+    host: ${SMTP_HOST:localhost}
+    port: ${SMTP_PORT:1025}
+    username: ${SMTP_USER:}
+    password: ${SMTP_PASSWORD:}
+    properties:
+      mail:
+        smtp:
+          auth: ${SMTP_AUTH:false}
+          starttls:
+            enable: ${SMTP_STARTTLS:false}
+            required: ${SMTP_STARTTLS:false}
+          connectiontimeout: 5000
+          timeout: 5000
+          writetimeout: 5000
 management:
   endpoints:
     web:
       exposure:
-        include: health,info
+        include: health,info,prometheus
+  endpoint:
+    health:
+      # /actuator/health/liveness (is the process alive: Docker healthcheck) stays apart from "sync" (is Odoo fed).
+      probes:
+        enabled: true
+      show-components: always
+  health:
+    # An SMTP server down must not make the connector look down: the alert mail is a best effort.
+    mail:
+      enabled: false
+  metrics:
+    tags:
+      application: odoo-connector
 # Every outgoing call (Odoo, PrintFlow, Keycloak) gives up after these delays instead of waiting forever.
 http:
   connect-timeout: ${HTTP_CONNECT_TIMEOUT:5s}
@@ -33,9 +62,18 @@ odoo:
     enabled: ${ODOO_PURCHASE_ENABLED:true}
     target-factor: ${ODOO_PURCHASE_TARGET_FACTOR:2}
   # Runs only when ODOO_ENABLED=true; fixed delay between the end of a run and the start of the next one.
+  # F1/F2 often (what users wait for), F3 less often (stock alerts move slowly).
   sync:
     initial-delay-ms: ${ODOO_SYNC_INITIAL_DELAY_MS:15000}
-    interval-ms: ${ODOO_SYNC_INTERVAL_MS:60000}
+    interval-ms: ${ODOO_SYNC_INTERVAL_MS:15000}
+    purchase-interval-ms: ${ODOO_PURCHASE_INTERVAL_MS:300000}
+  # Supervision: after-failures failed runs in a row -> flow DOWN, one alert mail, then one when it recovers.
+  # Empty email = alerts in the logs only (level ERROR, "ALERT:").
+  alert:
+    email: ${ODOO_ALERT_EMAIL:}
+    after-failures: ${ODOO_ALERT_AFTER_FAILURES:3}
+    from: ${SMTP_FROM:PrintFlow <no-reply@printflow.local>}
+    zone: ${ODOO_ALERT_TIMEZONE:Africa/Casablanca}
 # PrintFlow side: read-only (GET) on the existing APIs (CADRAGE P3).
 printflow:
   services:
