@@ -270,7 +270,7 @@ public class SyncMonitor implements SyncListener {
                 À vérifier, dans cet ordre :
                   1. Odoo répond-il ? (page de connexion d'Odoo)
                   2. PrintFlow répond-il ? (services order, customer, catalog, inventory ; Keycloak)
-                  3. Journal du connecteur : docker compose -f docker-compose.odoo.yml logs --tail 50 odoo-connector
+                  3. Journal du connecteur : docker compose logs --tail 50 odoo-connector
                   4. État détaillé : GET /status du connecteur (lastRun.details, purchasing.lastRun.details)
 
                 Un second message vous préviendra quand la synchronisation sera rétablie.

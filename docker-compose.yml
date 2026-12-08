@@ -3,6 +3,7 @@
 #   docker compose --profile apps up -d --build -> + gateway and the 8 microservices (jars must be built: ./scripts/build-all.sh)
 #   docker compose --profile phase2 up -d      -> + RabbitMQ (phase 2, not used by the MVP)
 #   docker compose --profile sim up -d         -> + IoT simulator container
+#   docker compose --profile odoo up -d        -> + Odoo 17 (financial ERP) and the PrintFlow -> Odoo connector (documentation/odoo/)
 # Image tags are pinned (no :latest).
 name: printflow
 
@@ -340,6 +341,150 @@ services:
     environment:
       MQTT_HOST: mosquitto
 
+  # ---------------------------------------------------------------------------------------------------
+  # Odoo 17 = financial ERP (ISA-95 level 4) + PrintFlow -> Odoo connector. Profile "odoo", off by default.
+  # Own database and volumes: PrintFlow's postgres is never touched. Docs: documentation/odoo/README.md
+  #   docker compose --profile odoo-init run --rm odoo-init   -> creates/completes the Odoo database (idempotent)
+  #   docker compose --profile odoo up -d                      -> Odoo on http://localhost:8069 + connector on :8094
+  # ODOO_* variables: copy the block of infrastructure/odoo/odoo.env.example into .env. No "${VAR:?}" below on
+  # purpose: one missing Odoo variable would stop `docker compose up` for everyone, even without the odoo profile.
+  # Each Odoo service checks its own variables when it starts (odoo-db, init.sh, connector fail-fast).
+  odoo-db:
+    image: postgres:16.4
+    profiles: ["odoo", "odoo-init"]
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: odoo
+      POSTGRES_PASSWORD: ${ODOO_DB_PASSWORD:-}
+      POSTGRES_DB: postgres
+    volumes:
+      - odoo-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U odoo -d postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  odoo:
+    image: odoo:17.0-20260908
+    profiles: ["odoo"]
+    restart: unless-stopped
+    # One database served, database manager disabled (no master password exposed), no Odoo demo data.
+    command: ["odoo", "--database=${ODOO_DB_NAME:-printflow}", "--db-filter=^${ODOO_DB_NAME:-printflow}$$", "--no-database-list", "--without-demo=all"]
+    environment: &odoo-db-env
+      HOST: odoo-db
+      USER: odoo
+      PASSWORD: ${ODOO_DB_PASSWORD:-}
+    ports: ["127.0.0.1:${ODOO_HOST_PORT:-8069}:8069"]
+    volumes:
+      - odoo-data:/var/lib/odoo
+    depends_on:
+      odoo-db: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD-SHELL", "python3 -c \"import urllib.request; urllib.request.urlopen('http://localhost:8069/web/health', timeout=4)\""]
+      interval: 15s
+      timeout: 6s
+      retries: 20
+      start_period: 30s
+
+  # One-shot: creates the database, sets the company (Morocco, MAD), installs ONLY the allowed modules
+  # (account, l10n_ma, purchase, contacts; see documentation/odoo/CADRAGE.md §4), creates the connector's
+  # technical user and sets up the documents (logo, layout, legal mentions).
+  odoo-init:
+    image: odoo:17.0-20260908
+    profiles: ["odoo-init"]
+    entrypoint: ["bash", "/init/init.sh"]
+    environment:
+      <<: *odoo-db-env
+      ODOO_DB_NAME: ${ODOO_DB_NAME:-printflow}
+      ODOO_COMPANY_NAME: ${ODOO_COMPANY_NAME:-PrintFlow Atelier}
+      ODOO_ADMIN_PASSWORD: ${ODOO_ADMIN_PASSWORD:-}
+      ODOO_CONNECTOR_LOGIN: ${ODOO_CONNECTOR_LOGIN:-printflow-connector}
+      ODOO_CONNECTOR_PASSWORD: ${ODOO_CONNECTOR_PASSWORD:-}
+      # Legal identity printed on the invoices (03_documents.py); empty = nothing is overwritten in Odoo.
+      ODOO_COMPANY_STREET: ${ODOO_COMPANY_STREET:-}
+      ODOO_COMPANY_ZIP: ${ODOO_COMPANY_ZIP:-}
+      ODOO_COMPANY_CITY: ${ODOO_COMPANY_CITY:-}
+      ODOO_COMPANY_PHONE: ${ODOO_COMPANY_PHONE:-}
+      ODOO_COMPANY_EMAIL: ${ODOO_COMPANY_EMAIL:-}
+      ODOO_COMPANY_WEBSITE: ${ODOO_COMPANY_WEBSITE:-}
+      ODOO_COMPANY_ICE: ${ODOO_COMPANY_ICE:-}
+      ODOO_COMPANY_IF: ${ODOO_COMPANY_IF:-}
+      ODOO_COMPANY_RC: ${ODOO_COMPANY_RC:-}
+      ODOO_COMPANY_PATENTE: ${ODOO_COMPANY_PATENTE:-}
+      ODOO_COMPANY_CNSS: ${ODOO_COMPANY_CNSS:-}
+      ODOO_COMPANY_CAPITAL: ${ODOO_COMPANY_CAPITAL:-}
+    volumes:
+      - ./infrastructure/odoo:/init:ro
+      - odoo-data:/var/lib/odoo
+    depends_on:
+      odoo-db: { condition: service_healthy }
+    restart: "no"
+
+  # PrintFlow -> Odoo connector (backend/odoo-connector): reads PrintFlow (GET only), writes to Odoo.
+  # Inactive unless ODOO_ENABLED=true; needs the "apps" profile running to have something to read.
+  # Jar first: (cd backend/odoo-connector && ./mvnw -q package -DskipTests)
+  # No database of its own: Odoo is the memory (invoice_origin = PrintFlow order number).
+  odoo-connector:
+    profiles: ["odoo"]
+    build: ./backend/odoo-connector
+    # Bounded on-failure: an invalid configuration (fail-fast) does not loop forever.
+    restart: on-failure:5
+    mem_limit: 384m
+    environment:
+      ODOO_ENABLED: ${ODOO_ENABLED:-false}
+      ODOO_URL: http://odoo:8069
+      ODOO_DB_NAME: ${ODOO_DB_NAME:-printflow}
+      ODOO_CONNECTOR_LOGIN: ${ODOO_CONNECTOR_LOGIN:-printflow-connector}
+      ODOO_CONNECTOR_PASSWORD: ${ODOO_CONNECTOR_PASSWORD:-}
+      ODOO_PRICES_INCLUDE_TAX: ${ODOO_PRICES_INCLUDE_TAX:-false}
+      ODOO_AUTO_POST: ${ODOO_AUTO_POST:-false}
+      ODOO_PAYMENT_TERM_DAYS: ${ODOO_PAYMENT_TERM_DAYS:-30}
+      ODOO_SYNC_INTERVAL_MS: ${ODOO_SYNC_INTERVAL_MS:-15000}
+      # Flow F3 (stock alerts -> draft requests for quotation): stock read with the PrintFlow service account.
+      ODOO_PURCHASE_ENABLED: ${ODOO_PURCHASE_ENABLED:-true}
+      ODOO_PURCHASE_TARGET_FACTOR: ${ODOO_PURCHASE_TARGET_FACTOR:-2}
+      ODOO_PURCHASE_INTERVAL_MS: ${ODOO_PURCHASE_INTERVAL_MS:-300000}
+      # Monitoring: alert mail after N failed runs in a row (empty = log only), through the team's SMTP.
+      ODOO_ALERT_EMAIL: ${ODOO_ALERT_EMAIL:-}
+      ODOO_ALERT_AFTER_FAILURES: ${ODOO_ALERT_AFTER_FAILURES:-3}
+      SMTP_HOST: ${SMTP_HOST:-mailpit}
+      SMTP_PORT: ${SMTP_PORT:-1025}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_AUTH: ${SMTP_AUTH:-false}
+      SMTP_STARTTLS: ${SMTP_STARTTLS:-false}
+      SMTP_FROM: ${SMTP_FROM:-PrintFlow <no-reply@printflow.local>}
+      # Connector pages: none = no login (local port only); jwt = PrintFlow token required (ADMIN/MANAGER
+      # for /status and /invoices, SERVICE as well for /actuator/prometheus), like the services.
+      ODOO_CONNECTOR_API_AUTH: ${ODOO_CONNECTOR_API_AUTH:-none}
+      KEYCLOAK_ISSUER_URI: ${KEYCLOAK_ISSUER_URI:-http://localhost:9080/realms/PRINTFLOW}
+      KEYCLOAK_JWK_SET_URI: http://keycloak:8080/realms/PRINTFLOW/protocol/openid-connect/certs
+      KEYCLOAK_AUDIENCE: printflow-api
+      ORDER_SERVICE_URL: http://order-service:8083
+      CUSTOMER_SERVICE_URL: http://customer-service:8081
+      CATALOG_SERVICE_URL: http://catalog-service:8082
+      INVENTORY_SERVICE_URL: http://inventory-service:8085
+      KEYCLOAK_TOKEN_URI: http://keycloak:8080/realms/PRINTFLOW/protocol/openid-connect/token
+      PRINTFLOW_AUTH_MODE: ${PRINTFLOW_AUTH_MODE:-bot-user}
+      ODOO_BOT_USER: ${ODOO_BOT_USER:-odoo-bot}
+      ODOO_BOT_PASSWORD: ${ODOO_BOT_PASSWORD:-}
+      SERVICE_CLIENT_SECRET: ${SERVICE_CLIENT_SECRET:-}
+    # Local machine only by default. Open wider (ODOO_CONNECTOR_BIND=0.0.0.0) only with
+    # ODOO_CONNECTOR_API_AUTH=jwt and behind an HTTPS proxy (README, "En production").
+    ports: ["${ODOO_CONNECTOR_BIND:-127.0.0.1}:8094:8094"]
+    # "Is the process alive?" only: an Odoo outage shows in /actuator/health (sync component) and /status.
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://localhost:8094/actuator/health/liveness"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+    depends_on:
+      odoo: { condition: service_healthy }
+
 volumes:
   pgdata:
   mosquitto-data:
+  odoo-db-data:
+  odoo-data:
