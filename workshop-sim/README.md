@@ -41,6 +41,10 @@
 - Injection de pannes en 1 clic (*Surchauffe*, *Vibration*, *Couper encre*, *Arrêt*, *Maintenance*, *Rétablir*).
 - Indicateurs temps réel : débit pièces/h, WIP, rebuts, rendement, commandes terminées, goulot probable et tableau « Vu dans PrintFlow ».
 
+<div align="center">
+  <img src="../documentation/screenshots-latest/workshop-sim.png" alt="Simulateur d'atelier PrintFlow" width="760"/>
+</div>
+
 <p align="right">(<a href="#readme-top">haut de page</a>)</p>
 
 ---

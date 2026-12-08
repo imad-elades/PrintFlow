@@ -90,9 +90,14 @@
 <div align="center">
   <table>
     <tr>
-      <td align="center"><img src="documentation/screenshots-v4-m1/shop-1360-1-home.png" alt="Boutique & Accueil Web" width="290"/><br/><sub>Portail Web & Boutique</sub></td>
-      <td align="center"><img src="documentation/screenshot-dashboard.png" alt="Tableau de bord ERP" width="290"/><br/><sub>Tableau de bord & KPIs</sub></td>
-      <td align="center"><img src="documentation/screenshot-wall.png" alt="Atelier Live" width="290"/><br/><sub>Atelier Live & Machines IoT</sub></td>
+      <td align="center"><img src="documentation/screenshots-latest/web-dashboard.png" alt="Tableau de bord Web actuel" width="290"/><br/><sub>Tableau de bord & KPIs (12 mois · menu repliable · Ctrl K)</sub></td>
+      <td align="center"><img src="documentation/screenshots-latest/web-machines.png" alt="Machines IoT" width="290"/><br/><sub>Machines IoT & statuts temps réel</sub></td>
+      <td align="center"><img src="documentation/screenshots-latest/workshop-sim.png" alt="Simulateur atelier" width="290"/><br/><sub>Simulateur d'atelier connecté (<code>workshop-sim</code>)</sub></td>
+    </tr>
+    <tr>
+      <td align="center"><img src="documentation/screenshots-latest/web-quality.png" alt="Inspections qualité" width="290"/><br/><sub>Contrôle qualité & défauts</sub></td>
+      <td align="center"><img src="documentation/screenshots-latest/web-stocks.png" alt="Stocks et seuils" width="290"/><br/><sub>Stocks & alertes sous seuil</sub></td>
+      <td align="center"><img src="documentation/screenshots-latest/mobile-dashboard-manager.png" alt="Application Mobile Manager" width="145"/><br/><sub>Dashboard Mobile (Expo)</sub></td>
     </tr>
   </table>
 </div>

@@ -43,6 +43,15 @@
 - **Espace équipe (`EMP`)** : tableau de bord adapté par rôle (`DashboardScreen.tsx`), « À traiter d'abord », atelier live connecté au jumeau (`/api/twin/state`), tâches opérateur, scanner QR/code-barres stock, qualité, maintenance, messagerie, agile, planning et documents PDF.
 - **Profil & biométrie** : édition du profil, photo (`expo-image-picker`, `/api/profile/me/photo`) et verrouillage applicatif (`BiometricGate` avec `expo-local-authentication`).
 
+<div align="center">
+  <table>
+    <tr>
+      <td align="center"><img src="../documentation/screenshots-latest/mobile-dashboard-manager.png" alt="Dashboard Mobile Manager" width="220"/><br/><sub>Vue Manager (« À traiter d'abord » & Atelier live)</sub></td>
+      <td align="center"><img src="../documentation/screenshots-latest/mobile-dashboard-operator.png" alt="Dashboard Mobile Opérateur" width="220"/><br/><sub>Vue Opérateur (Atelier en direct en premier)</sub></td>
+    </tr>
+  </table>
+</div>
+
 <p align="right">(<a href="#readme-top">haut de page</a>)</p>
 
 ---
