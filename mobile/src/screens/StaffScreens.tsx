@@ -11,32 +11,7 @@ const safe = async <T,>(p: Promise<T>): Promise<T | null> => { try { return awai
 const PAY_LABEL: Record<string, string> = { SUCCEEDED: 'Payé', FAILED: 'Échoué', REQUIRES_PAYMENT: 'À encaisser', PENDING: 'En attente', REFUNDED: 'Remboursé', TEST_CARD: 'Carte test', COD: 'À la livraison', BANK_TRANSFER: 'Virement', PAYPAL: 'PayPal', CMI: 'CMI', YOUCANPAY: 'YouCan Pay' };
 const pct = (v: any) => (Number(v) * 100).toFixed(1).replace('.', ',') + ' %';
 
-export function DashboardScreen() {
-  const { roles, username } = useAuth(); const t = useTheme();
-  const [d, setD] = useState<any>(null); const [ref, setRef] = useState(false);
-  const load = useCallback(async () => {
-    setRef(true);
-    const [o, p, q, l, a, pa] = await Promise.all([safe(get('/api/orders/stats')), safe(get('/api/production-orders/stats')), safe(get('/api/quality/kpis')), safe(get('/api/production-orders/late')), safe(get('/api/stock-alerts')), safe(get('/api/quality/pareto'))]);
-    setD({ o, p, q, l: page(l), a: page(a), pa: Array.isArray(pa) ? pa : [] }); setRef(false);
-  }, []);
-  useEffect(() => { load(); }, [load]);
-  if (!d) return <Screen><H1>Accueil</H1><Loading /></Screen>;
-  const total = d.o ? Object.values(d.o).reduce((a: number, b: any) => a + Number(b), 0) : null;
-  return <Screen onRefresh={load} refreshing={ref}><H1>Bonjour {username}</H1><Sub>Vue d'ensemble de l'atelier. Tirez pour actualiser.</Sub>
-    <Grid>
-      {d.o && <Kpi label="Commandes" value={total as number} />}
-      {d.p && <Kpi label="Fabrication en cours" value={Number(d.p.IN_PROGRESS ?? 0) + Number(d.p.RELEASED ?? 0)} />}
-      {d.p && <Kpi label="OF en retard" value={d.p.late ?? 0} tone={Number(d.p.late ?? 0) > 0 ? 'bad' : 'ok'} />}
-      {d.a && <Kpi label="Alertes stock" value={d.a.length} tone={d.a.length > 0 ? 'warn' : 'ok'} />}
-      {d.q && <Kpi label="Conformité" value={pct(d.q.conformityRate)} tone="ok" />}
-      {d.q && <Kpi label="Taux de rebut" value={pct(d.q.rejectRate)} tone={Number(d.q.rejectRate) > 0.05 ? 'bad' : undefined} />}
-    </Grid>
-    {d.o && <Card><P bold>Commandes par statut</P><View style={{ height: 8 }} /><Bars data={Object.entries(d.o).map(([k, v]) => ({ label: ORDER_LABEL[k] ?? k, value: Number(v) }))} /></Card>}
-    {d.pa.length > 0 && <Card><P bold>Pareto des défauts</P><View style={{ height: 8 }} /><Bars data={d.pa.map((x: any) => ({ label: x.type, value: Number(x.quantity) }))} /></Card>}
-    {d.l.length > 0 && <Card><P bold>Production en retard</P>{d.l.map((x: any) => <P key={x.id} small color={t.bad}>{x.reference} · échéance {x.dueDate}</P>)}</Card>}
-    {!d.o && !d.p && !d.q && !d.a && <Empty text="Aucun indicateur n'est accessible avec votre rôle." />}
-    <P small color={t.text2}>Rôles : {roles.join(', ')}</P></Screen>;
-}
+export { DashboardScreen } from './DashboardScreen';
 
 export function StaffOrdersScreen() {
   const [rows, setRows] = useState<any[] | null>(null); const [err, setErr] = useState(''); const [ref, setRef] = useState(false); const [q, setQ] = useState(''); const [open, setOpen] = useState<string | null>(null); const t = useTheme();

@@ -118,3 +118,14 @@ tbody tr:hover { background:color-mix(in srgb, var(--accent) 7%, var(--surface))
   body.printing-qr main { padding:0; }
   body.printing-qr .qr-print-card { box-shadow:none; border:1px solid #000; margin:20px auto; }
 }
+
+/* Collapsible sidebar (state kept in localStorage) */
+.shell { transition:grid-template-columns .22s ease; }
+.shell.collapsed { grid-template-columns:minmax(0,1fr); }
+.shell.collapsed aside.rail { display:none; }
+.shell.collapsed main { padding-left:56px; }
+@media (max-width:820px) { .shell.collapsed { grid-template-columns:minmax(0,1fr); } .shell.collapsed main { padding-left:56px; } .brand .railhide { display:none; } }
+@media (prefers-reduced-motion: reduce) { .shell { transition:none; } }
+
+/* The sidebar must sit above main: its notification dropdown (position:fixed inside the rail) was drawn UNDER main, faded and unclickable. */
+aside.rail { z-index:6; }

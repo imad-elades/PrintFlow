@@ -13,11 +13,13 @@ import { bindAuth } from './src/api';
 import { useTheme } from './src/theme';
 import HomeScreen from './src/screens/HomeScreen';
 import LoginScreen from './src/screens/LoginScreen';
+import { withScreenFade } from './src/motion';
 import SplashScreen from './src/screens/SplashScreen';
 import { ShopScreen, ProductScreen } from './src/screens/ShopScreen';
 import CartScreen from './src/screens/CartScreen';
 import { MyOrdersScreen, OrderDetailScreen, PayScreen } from './src/screens/OrdersScreen';
-import { DashboardScreen, StaffOrdersScreen, PaymentsStaffScreen, WorkshopScreen } from './src/screens/StaffScreens';
+import { DashboardScreen } from './src/screens/DashboardScreen';
+import { StaffOrdersScreen, PaymentsStaffScreen, WorkshopScreen } from './src/screens/StaffScreens';
 import ProfileScreen from './src/screens/ProfileScreen';
 import { NotificationsProvider, NotificationsScreen, useCounters } from './src/notifications';
 import { MessagesScreen } from './src/screens/MessagesScreen';
@@ -45,7 +47,8 @@ function CustomerTabs() {
     <Tab.Screen name="Profil" component={ProfileScreen} options={{ tabBarIcon: icon('person-circle-outline') }} />
   </Tab.Navigator>;
 }
-const MODULE_SCREEN: Record<Mod, React.ComponentType<any>> = { HOME: DashboardScreen, ORDERS: StaffOrdersScreen, WORKSHOP: WorkshopScreen, QUALITY: QualityScreen, STOCK: StockMovesScreen, MAINT: MaintenanceScreen, PAYMENTS: PaymentsStaffScreen, MESSAGES: MessagesScreen, ALERTS: NotificationsScreen, AGILE: AgileScreen, PLANNING: PlanningScreen, DOCS: DocumentsScreen, ADMIN: AdminScreen };
+const RAW_SCREEN: Record<Mod, React.ComponentType<any>> = { HOME: DashboardScreen, ORDERS: StaffOrdersScreen, WORKSHOP: WorkshopScreen, QUALITY: QualityScreen, STOCK: StockMovesScreen, MAINT: MaintenanceScreen, PAYMENTS: PaymentsStaffScreen, MESSAGES: MessagesScreen, ALERTS: NotificationsScreen, AGILE: AgileScreen, PLANNING: PlanningScreen, DOCS: DocumentsScreen, ADMIN: AdminScreen };
+const MODULE_SCREEN = Object.fromEntries(Object.entries(RAW_SCREEN).map(([k, C]) => [k, withScreenFade(C)])) as Record<Mod, React.ComponentType<any>>;
 /** Staff navigation: tabs come from the role matrix (src/roles.ts). The server still enforces every call; this only hides what the role cannot use. */
 function MoreStack({ more }: { more: Mod[] }) {
   return <Stack.Navigator screenOptions={{ headerShown: false }}>

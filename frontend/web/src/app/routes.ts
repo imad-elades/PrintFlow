@@ -134,7 +134,7 @@ export const routes: Routes = [
 
 export const NAV: { path: string; label: string; roles: string[] }[] = [
   { path: '/shop', label: 'Boutique', roles: ['CUSTOMER', 'ADMIN'] },
-  { path: '/my-orders', label: 'Mes commandes', roles: ['CUSTOMER', 'ADMIN'] },
+  { path: '/my-orders', label: 'Mes commandes', roles: ['CUSTOMER'] },
   { path: '/', label: 'Tableau de bord', roles: EMP },
   { path: '/customers', label: 'Clients', roles: ['ADMIN', 'MANAGER', 'SALES', 'PRODUCTION_MANAGER'] },
   { path: '/products', label: 'Catalogue', roles: ['ADMIN', 'MANAGER', 'SALES'] },
